@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LexTerm — بوابة الدخول الموحدة</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo_icon.png') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --primary-gold: #C9963C;
+            --gold-bright: #E8C069;
+            --dark-gold: #A87B2E;
+            --bg-color: #0A1220;
+            --danger: #e74c3c;
+            --text-light: #F2F5FA;
+            --text-gray: #A8B8D4;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-light);
+            overflow: hidden;
+            width: 100%;
+            height: 100dvh;
+        }
+
+        #webgl-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .interactive {
+            pointer-events: auto;
+        }
+
+        header {
+            padding: 1.8rem 2.2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo {
+            font-family: 'Amiri', serif;
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--gold-bright);
+            text-shadow: 0 2px 10px rgba(201, 150, 60, 0.35);
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .logo-img {
+            height: 56px;
+            width: 56px;
+            object-fit: contain;
+            background: #FFFFFF;
+            border-radius: 14px;
+            padding: 5px;
+            border: 1.5px solid rgba(201, 150, 60, 0.55);
+            box-shadow: 0 4px 18px rgba(2,6,14,0.5), 0 0 18px rgba(201,150,60,0.25);
+        }
+
+        .lexterm-name {
+            font-family: 'Inter', 'Cairo', sans-serif;
+            font-size: 2rem;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+        }
+        .lexterm-name .lex  { color: var(--text-light); text-shadow: none; }
+        .lexterm-name .term { color: var(--gold-bright); text-shadow: 0 2px 12px rgba(201,150,60,0.4); }
+
+        .logo-sub {
+            font-size: 1.05rem;
+            color: var(--text-gray);
+            text-shadow: none;
+            padding-top: 0.4rem;
+        }
+
+        .lang-btn {
+            background: rgba(10, 18, 32, 0.75);
+            border: 1px solid var(--primary-gold);
+            color: var(--gold-bright);
+            padding: 0.45rem 1.1rem;
+            border-radius: 6px;
+            font-family: 'Cairo', sans-serif;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .lang-btn:hover {
+            background: var(--primary-gold);
+            color: var(--bg-color);
+        }
+
+        .pan-label {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            background: rgba(10, 18, 32, 0.90);
+            border: 1.5px solid var(--primary-gold);
+            padding: 0.55rem 1.4rem;
+            border-radius: 30px;
+            font-family: 'Cairo', sans-serif;
+            font-weight: 700;
+            font-size: 1rem;
+            color: var(--gold-bright);
+            backdrop-filter: blur(6px);
+            opacity: 0;
+            transition: opacity 0.4s ease, background 0.25s ease, color 0.25s ease;
+            pointer-events: auto;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.65);
+            white-space: nowrap;
+        }
+
+        .pan-label:hover, .pan-label:focus {
+            background: var(--primary-gold);
+            color: var(--bg-color);
+            outline: none;
+        }
+
+        #forms-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.92);
+            width: 92%;
+            max-width: 460px;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+            background: linear-gradient(135deg, #14243E 0%, #0C1830 100%);
+            border: 2px solid var(--primary-gold);
+            border-radius: 14px;
+            padding: 2.3rem;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.85), inset 0 0 20px rgba(201,150,60,0.05);
+        }
+
+        #forms-container.active {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        .form-view {
+            display: none;
+            flex-direction: column;
+            gap: 1.2rem;
+        }
+
+        .form-view.active {
+            display: flex;
+            animation: fadeIn 0.35s ease forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        h2 {
+            font-family: 'Amiri', serif;
+            color: var(--gold-bright);
+            text-align: center;
+            font-size: 1.9rem;
+            margin-bottom: 0.2rem;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
+        }
+
+        label {
+            font-size: 0.92rem;
+            font-weight: 600;
+            color: var(--text-light);
+        }
+
+        input {
+            background: rgba(10, 18, 32, 0.75);
+            border: 1px solid #2A4066;
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            color: #fff;
+            font-family: 'Cairo', sans-serif;
+            font-size: 0.95rem;
+            transition: all 0.25s;
+            outline: none;
+            user-select: text;
+        }
+
+        input::placeholder {
+            color: rgba(168, 184, 212, 0.55);
+        }
+
+        input:focus {
+            border-color: var(--primary-gold);
+            background: rgba(20, 36, 62, 0.9);
+            box-shadow: 0 0 10px rgba(201, 150, 60, 0.25);
+        }
+
+        .btn-submit {
+            background: linear-gradient(135deg, var(--gold-bright) 0%, var(--primary-gold) 55%, var(--dark-gold) 100%);
+            color: var(--bg-color);
+            border: none;
+            padding: 0.85rem;
+            border-radius: 8px;
+            font-size: 1.05rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: all 0.25s;
+            font-family: 'Cairo', sans-serif;
+            margin-top: 0.5rem;
+        }
+
+        .btn-submit:hover {
+            filter: brightness(1.08);
+            box-shadow: 0 0 15px rgba(201, 150, 60, 0.45);
+        }
+
+        .btn-back {
+            position: absolute;
+            top: 0.85rem;
+            inset-inline-end: 1rem;
+            background: none;
+            border: none;
+            color: var(--text-gray);
+            font-size: 1.6rem;
+            cursor: pointer;
+            transition: color 0.25s;
+            line-height: 1;
+        }
+
+        .btn-back:hover { color: var(--gold-bright); }
+
+        .role-list-item {
+            background: rgba(10, 18, 32, 0.55);
+            border: 1px solid #2A4066;
+            border-radius: 8px;
+            padding: 0.65rem 0.9rem;
+            font-size: 0.85rem;
+            color: var(--text-gray);
+        }
+        .role-list-item strong {
+            color: var(--gold-bright);
+            display: block;
+            margin-bottom: 2px;
+        }
+
+        @media (max-width: 768px) {
+            #forms-container {
+                top: auto;
+                bottom: 0;
+                transform: translate(-50%, 120%);
+                width: 100%;
+                border-radius: 20px 20px 0 0;
+                border-bottom: none;
+                padding: 1.5rem;
+                max-height: 85dvh;
+                overflow-y: auto;
+            }
+            #forms-container.active {
+                transform: translate(-50%, 0);
+            }
+            header { padding: 1rem; }
+            .logo { font-size: 1.3rem; }
+            .pan-label {
+                font-size: 0.85rem;
+                padding: 0.4rem 0.9rem;
+            }
+        }
+
+        .no-webgl #webgl-container { display: none !important; }
+        .no-webgl .pan-label { display: none !important; }
+        .no-webgl #forms-container {
+            opacity: 1 !important;
+            pointer-events: auto !important;
+            transform: translate(-50%, -50%) scale(1) !important;
+        }
+        .no-webgl #forms-container .btn-back { display: none !important; }
+        .no-webgl #form-login { display: flex !important; }
+
+        #flash-toast {
+            position: absolute;
+            top: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 0.8rem 1.5rem;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            z-index: 50;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+            max-width: 90%;
+            text-align: center;
+        }
+        #flash-toast.toast-error {
+            background: rgba(120, 20, 15, 0.95);
+            border: 1px solid var(--danger);
+            color: #ffd9d5;
+        }
+        #flash-toast.toast-success {
+            background: rgba(20, 90, 50, 0.95);
+            border: 1px solid #2ecc71;
+            color: #c8f7dc;
+        }
+    </style>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.module.js"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <div id="webgl-container"></div>
+
+    <div id="ui-layer">
+        <header class="interactive">
+            <div class="logo">
+                <img src="{{ url_for('static', filename='img/logo.jpg') }}" alt="LexTerm" class="logo-img">
+                <span class="lexterm-name"><span class="lex">Lex</span><span class="term">Term</span></span>
+                <span class="logo-sub" id="ui-logo-sub">المنظومة الموحدة للمصطلحات والمحاذاة</span>
+            </div>
+            <button class="lang-btn" id="lang-toggle" type="button">EN</button>
+        </header>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div id="flash-toast" class="interactive {{ 'toast-error' if messages[0][0] in ['danger', 'warning', 'error'] else 'toast-success' }}">{{ messages[0][1] }}</div>
+        {% elif not master_configured %}
+        <div id="flash-toast" class="interactive toast-error">⚠️ هذه النسخة غير مربوطة بخادم المزود الرئيسي بعد. يرجى التواصل مع مزود الخدمة لتوفير ملف الإعداد الأولي (master_bootstrap.json).</div>
+        {% endif %}
+        {% endwith %}
+
+        <!-- شريط التحديثات التلقائي في شاشة الدخول -->
+        <div id="login-ota-banner" class="interactive" style="display:none; position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:60; background:rgba(13,22,38,0.97); border:1.5px solid var(--primary-gold); border-radius:12px; padding:1rem 1.4rem; max-width:520px; width:92%; box-shadow:0 12px 35px rgba(0,0,0,0.7);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:6px;">
+                <strong style="color:var(--gold-bright);" id="login-ota-title">🔄 يتوفر تحديث جديد للبرنامج</strong>
+                <span style="font-size:0.78rem; color:var(--text-gray);" dir="ltr">v{{ current_app_version }}</span>
+            </div>
+            <div id="login-ota-notes" style="font-size:0.85rem; color:var(--text-light); margin-bottom:10px; white-space:pre-wrap; max-height:110px; overflow-y:auto;"></div>
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" id="login-ota-later" style="background:transparent; border:1px solid #556; color:#ccc; padding:6px 12px; border-radius:6px; cursor:pointer; font-family:inherit;">لاحقاً</button>
+                <button type="button" id="login-ota-now" style="background:linear-gradient(135deg,#C9963C,#A87B2E); border:none; color:#09111E; font-weight:800; padding:6px 14px; border-radius:6px; cursor:pointer; font-family:inherit;">⬇️ التحديث الآن</button>
+            </div>
+        </div>
+
+        <button id="label-login" class="pan-label" type="button" tabindex="0">🔑 تسجيل الدخول للمنظومة</button>
+        <button id="label-info" class="pan-label" type="button" tabindex="0">🦉 أدوار الفريق في المنظومة</button>
+
+        <div id="forms-container" class="interactive">
+            <button class="btn-back" id="btn-back" type="button" aria-label="العودة للميزان">×</button>
+
+            <!-- نموذج تسجيل الدخول الموحد -->
+            <form id="form-login" class="form-view active" action="{{ url_for('login') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <h2 id="ui-login-title">بوابة الدخول الموحدة</h2>
+                <p id="ui-login-roles" style="text-align:center; font-size:0.86rem; color:var(--text-gray); margin-top:-8px;">
+                    مدير المشروع • المترجمون • المراجع • المحرر
+                </p>
+                <div class="input-group">
+                    <label for="login-username" id="ui-label-user">اسم المستخدم</label>
+                    <input type="text" id="login-username" name="username" placeholder="أدخل اسم المستخدم..." required autofocus>
+                </div>
+                <div class="input-group">
+                    <label for="login-password" id="ui-label-pass">كلمة المرور</label>
+                    <input type="password" id="login-password" name="password" placeholder="أدخل كلمة المرور..." required>
+                </div>
+                <button type="submit" class="btn-submit" id="ui-btn-login">دخول إلى المنظومة</button>
+                <p id="ui-login-hint" style="font-size: 0.82rem; text-align: center; margin-top: 4px; color: var(--text-gray);">
+                    يتم توجيهك تلقائياً إلى واجهة دورك فور تسجيل الدخول
+                </p>
+            </form>
+
+            <!-- بطاقة تعريفية بأدوار المنظومة الأربعة -->
+            <div id="form-info" class="form-view">
+                <h2 id="ui-info-title">أدوار الفريق في LexTerm</h2>
+                <div class="role-list-item">
+                    <strong id="ui-r1-title">1. مدير المشروع (Project Manager)</strong>
+                    <span id="ui-r1-desc">إسناد المهام وملفي Word للمترجمين، إدارة الحسابات، وسحب القاموس.</span>
+                </div>
+                <div class="role-list-item">
+                    <strong id="ui-r2-title">2. المترجمون (Translators)</strong>
+                    <span id="ui-r2-desc">محاذاة الجمل في استوديو المحاذاة، توليد TMX، واستخراج المصطلحات بالذكاء الاصطناعي.</span>
+                </div>
+                <div class="role-list-item">
+                    <strong id="ui-r3-title">3. المراجع اللغوي (Reviewer)</strong>
+                    <span id="ui-r3-desc">تدقيق وتعديل المصطلحات المستخرجة واعتمادها لترحيلها إلى القاموس المحفوظ.</span>
+                </div>
+                <div class="role-list-item">
+                    <strong id="ui-r4-title">4. محرر القاموس (Editor)</strong>
+                    <span id="ui-r4-desc">إدارة القاموس المعتمد، إضافة مصطلحات جديدة، وتصفية التكرارات.</span>
+                </div>
+                <button type="button" class="btn-submit" id="switch-to-login-btn">الانتقال لتسجيل الدخول</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ترجمة ثنائية اللغة (عربي / إنجليزي) حقيقية لصفحة الدخول
+        const i18n = {
+            ar: {
+                logoSub: 'المنظومة الموحدة للمصطلحات والمحاذاة',
+                panLogin: '🔑 تسجيل الدخول للمنظومة',
+                panInfo: '🦉 أدوار الفريق في المنظومة',
+                loginTitle: 'بوابة الدخول الموحدة',
+                loginRoles: 'مدير المشروع • المترجمون • المراجع • المحرر',
+                labelUser: 'اسم المستخدم',
+                phUser: 'أدخل اسم المستخدم...',
+                labelPass: 'كلمة المرور',
+                phPass: 'أدخل كلمة المرور...',
+                btnLogin: 'دخول إلى المنظومة',
+                loginHint: 'يتم توجيهك تلقائياً إلى واجهة دورك فور تسجيل الدخول',
+                infoTitle: 'أدوار الفريق في LexTerm',
+                r1Title: '1. مدير المشروع (Project Manager)',
+                r1Desc: 'إسناد المهام وملفي Word للمترجمين، إدارة الحسابات، وسحب القاموس.',
+                r2Title: '2. المترجمون (Translators)',
+                r2Desc: 'محاذاة الجمل في استوديو المحاذاة، توليد TMX، واستخراج المصطلحات بالذكاء الاصطناعي.',
+                r3Title: '3. المراجع اللغوي (Reviewer)',
+                r3Desc: 'تدقيق وتعديل المصطلحات المستخرجة واعتمادها لترحيلها إلى القاموس المحفوظ.',
+                r4Title: '4. محرر القاموس (Editor)',
+                r4Desc: 'إدارة القاموس المعتمد، إضافة مصطلحات جديدة، وتصفية التكرارات.',
+                switchLogin: 'الانتقال لتسجيل الدخول'
+            },
+            en: {
+                logoSub: 'Unified Legal Terminology & Alignment Platform',
+                panLogin: '🔑 Sign In to Platform',
+                panInfo: '🦉 Team Roles Overview',
+                loginTitle: 'Unified Team Sign In',
+                loginRoles: 'Project Manager • Translators • Reviewer • Editor',
+                labelUser: 'Username',
+                phUser: 'Enter your username...',
+                labelPass: 'Password',
+                phPass: 'Enter your password...',
+                btnLogin: 'Sign In',
+                loginHint: 'You will be automatically routed to your role workspace upon login',
+                infoTitle: 'LexTerm Team Roles',
+                r1Title: '1. Project Manager (PM)',
+                r1Desc: 'Assign tasks & Word files to translators, manage team accounts, and export dictionary.',
+                r2Title: '2. Translators',
+                r2Desc: 'Align bilingual segments in Alignment Studio, generate TMX, and run AI term extraction.',
+                r3Title: '3. Reviewer',
+                r3Desc: 'Review, edit, and approve AI-extracted legal terms into the approved dictionary.',
+                r4Title: '4. Dictionary Editor',
+                r4Desc: 'Manage the saved dictionary, add new entries, and deduplicate terms.',
+                switchLogin: 'Proceed to Sign In'
+            }
+        };
+
+        document.getElementById('lang-toggle').addEventListener('click', function(e) {
+            const isAr = document.documentElement.dir === 'rtl';
+            const nextLang = isAr ? 'en' : 'ar';
+            document.documentElement.dir = isAr ? 'ltr' : 'rtl';
+            document.documentElement.lang = nextLang;
+            e.target.textContent = isAr ? 'AR' : 'EN';
+
+            const t = i18n[nextLang];
+            document.getElementById('ui-logo-sub').textContent = t.logoSub;
+            document.getElementById('label-login').textContent = t.panLogin;
+            document.getElementById('label-info').textContent = t.panInfo;
+            document.getElementById('ui-login-title').textContent = t.loginTitle;
+            document.getElementById('ui-login-roles').textContent = t.loginRoles;
+            document.getElementById('ui-label-user').textContent = t.labelUser;
+            document.getElementById('login-username').placeholder = t.phUser;
+            document.getElementById('ui-label-pass').textContent = t.labelPass;
+            document.getElementById('login-password').placeholder = t.phPass;
+            document.getElementById('ui-btn-login').textContent = t.btnLogin;
+            document.getElementById('ui-login-hint').textContent = t.loginHint;
+            document.getElementById('ui-info-title').textContent = t.infoTitle;
+            document.getElementById('ui-r1-title').textContent = t.r1Title;
+            document.getElementById('ui-r1-desc').textContent = t.r1Desc;
+            document.getElementById('ui-r2-title').textContent = t.r2Title;
+            document.getElementById('ui-r2-desc').textContent = t.r2Desc;
+            document.getElementById('ui-r3-title').textContent = t.r3Title;
+            document.getElementById('ui-r3-desc').textContent = t.r3Desc;
+            document.getElementById('ui-r4-title').textContent = t.r4Title;
+            document.getElementById('ui-r4-desc').textContent = t.r4Desc;
+            document.getElementById('switch-to-login-btn').textContent = t.switchLogin;
+        });
+
+        // إذا لم يتم تحميل Three.js خلال ثانيتين (بسبب ضعف الإنترنت)، إظهار نموذج الدخول مباشرةً
+        window.__threeLoaded = false;
+        setTimeout(function() {
+            if (!window.__threeLoaded) {
+                document.body.classList.add('no-webgl');
+            }
+        }, 2200);
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        window.__threeLoaded = true;
+
+        const canvasContainer = document.getElementById('webgl-container');
+        try {
+            const tempCanvas = document.createElement('canvas');
+            const gl = tempCanvas.getContext('webgl') || tempCanvas.getContext('experimental-webgl');
+            if (!gl) throw new Error('WebGL not supported');
+        } catch (e) {
+            document.body.classList.add('no-webgl');
+        }
+
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x0A1220, 0.04);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 2, 16);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        canvasContainer.appendChild(renderer.domElement);
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.35);
+        scene.add(ambientLight);
+
+        const spotLight = new THREE.SpotLight(0xffdf80, 2.5);
+        spotLight.position.set(0, 15, 10);
+        spotLight.angle = Math.PI / 4;
+        spotLight.penumbra = 0.5;
+        spotLight.castShadow = true;
+        spotLight.shadow.bias = -0.0001;
+        scene.add(spotLight);
+
+        const backLight = new THREE.PointLight(0x4A7DBF, 0.5);
+        backLight.position.set(0, 5, -10);
+        scene.add(backLight);
+
+        const goldMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0xC9963C,
+            metalness: 1.0,
+            roughness: 0.15,
+            clearcoat: 0.5,
+            clearcoatRoughness: 0.2
+        });
+
+        const marbleMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0x111111,
+            metalness: 0.2,
+            roughness: 0.1,
+            clearcoat: 1.0
+        });
+
+        const scaleGroup = new THREE.Group();
+        scene.add(scaleGroup);
+
+        const baseGeom = new THREE.CylinderGeometry(2, 2.5, 0.5, 32);
+        const base = new THREE.Mesh(baseGeom, marbleMaterial);
+        base.position.y = -4;
+        base.receiveShadow = true;
+        base.castShadow = true;
+        scaleGroup.add(base);
+
+        const pillarPoints = [];
+        for (let i = 0; i <= 10; i++) {
+            const y = i * 0.7;
+            const x = 0.2 + Math.sin(i * 1.5) * 0.1 + (i === 0 ? 0.3 : 0);
+            pillarPoints.push(new THREE.Vector2(x, y));
+        }
+        const pillarGeom = new THREE.LatheGeometry(pillarPoints, 32);
+        const pillar = new THREE.Mesh(pillarGeom, goldMaterial);
+        pillar.position.y = -3.75;
+        pillar.castShadow = true;
+        scaleGroup.add(pillar);
+
+        const topJointGeom = new THREE.SphereGeometry(0.4, 32, 32);
+        const topJoint = new THREE.Mesh(topJointGeom, goldMaterial);
+        topJoint.position.y = 3.25;
+        scaleGroup.add(topJoint);
+
+        const beamGroup = new THREE.Group();
+        beamGroup.position.y = 3.25;
+        scaleGroup.add(beamGroup);
+
+        const beamBodyGeom = new THREE.CylinderGeometry(0.15, 0.15, 8, 16);
+        beamBodyGeom.rotateZ(Math.PI / 2);
+        const beamBody = new THREE.Mesh(beamBodyGeom, goldMaterial);
+        beamBody.castShadow = true;
+        beamGroup.add(beamBody);
+
+        const beamEndGeom = new THREE.SphereGeometry(0.3, 16, 16);
+        const leftEnd = new THREE.Mesh(beamEndGeom, goldMaterial);
+        leftEnd.position.x = -4;
+        const rightEnd = new THREE.Mesh(beamEndGeom, goldMaterial);
+        rightEnd.position.x = 4;
+        beamGroup.add(leftEnd, rightEnd);
+
+        const leftPanPivot = new THREE.Group();
+        const rightPanPivot = new THREE.Group();
+        scaleGroup.add(leftPanPivot, rightPanPivot);
+
+        function buildPanSystem() {
+            const group = new THREE.Group();
+            const panPoints = [
+                new THREE.Vector2(0.0, 0.0),
+                new THREE.Vector2(1.0, 0.1),
+                new THREE.Vector2(1.5, 0.5)
+            ];
+            const panGeom = new THREE.LatheGeometry(panPoints, 32);
+            const pan = new THREE.Mesh(panGeom, goldMaterial);
+            pan.position.y = -3.5;
+            pan.castShadow = true;
+            pan.receiveShadow = true;
+            group.add(pan);
+
+            for (let i = 0; i < 3; i++) {
+                const angle = (i * Math.PI * 2) / 3;
+                const radius = 1.4;
+                const startX = Math.cos(angle) * radius;
+                const startZ = Math.sin(angle) * radius;
+                const points = [
+                    new THREE.Vector3(0, 0, 0),
+                    new THREE.Vector3(startX, -3.5, startZ)
+                ];
+                const lineGeom = new THREE.BufferGeometry().setFromPoints(points);
+                const lineMat = new THREE.LineBasicMaterial({ color: 0xC9963C, linewidth: 2 });
+                const line = new THREE.Line(lineGeom, lineMat);
+                group.add(line);
+            }
+            return group;
+        }
+
+        leftPanPivot.add(buildPanSystem());
+        rightPanPivot.add(buildPanSystem());
+
+        const particlesCount = 260;
+        const posArray = new Float32Array(particlesCount * 3);
+        for (let i = 0; i < particlesCount * 3; i++) {
+            posArray[i] = (Math.random() - 0.5) * 20;
+        }
+        const particlesGeom = new THREE.BufferGeometry();
+        particlesGeom.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+        const particlesMat = new THREE.PointsMaterial({
+            size: 0.05,
+            color: 0xffdf80,
+            transparent: true,
+            opacity: 0.6,
+            blending: THREE.AdditiveBlending
+        });
+        const particles = new THREE.Points(particlesGeom, particlesMat);
+        scene.add(particles);
+
+        const state = {
+            mode: 'IDLE',
+            isReducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        };
+
+        let beamRotZ = 0;
+        let beamVel = 0;
+        let targetBeamRotZ = 0;
+        let scaleRotY = 0;
+        let targetScaleRotY = 0;
+        let targetCamPos = new THREE.Vector3(0, 2, 16);
+
+        const labelLogin = document.getElementById('label-login');
+        const labelInfo = document.getElementById('label-info');
+        const formsContainer = document.getElementById('forms-container');
+        const formLogin = document.getElementById('form-login');
+        const formInfo = document.getElementById('form-info');
+        const btnBack = document.getElementById('btn-back');
+
+        function updateLabels() {
+            if (state.mode !== 'IDLE') {
+                labelLogin.style.opacity = '0';
+                labelLogin.style.pointerEvents = 'none';
+                labelInfo.style.opacity = '0';
+                labelInfo.style.pointerEvents = 'none';
+                return;
+            }
+
+            const tempV = new THREE.Vector3();
+
+            rightPanPivot.getWorldPosition(tempV);
+            tempV.y -= 3.5;
+            tempV.project(camera);
+            const x1 = (tempV.x * 0.5 + 0.5) * window.innerWidth;
+            const y1 = (tempV.y * -0.5 + 0.5) * window.innerHeight;
+            labelLogin.style.left = `${x1}px`;
+            labelLogin.style.top = `${y1}px`;
+            labelLogin.style.opacity = '1';
+            labelLogin.style.pointerEvents = 'auto';
+
+            leftPanPivot.getWorldPosition(tempV);
+            tempV.y -= 3.5;
+            tempV.project(camera);
+            const x2 = (tempV.x * 0.5 + 0.5) * window.innerWidth;
+            const y2 = (tempV.y * -0.5 + 0.5) * window.innerHeight;
+            labelInfo.style.left = `${x2}px`;
+            labelInfo.style.top = `${y2}px`;
+            labelInfo.style.opacity = '1';
+            labelInfo.style.pointerEvents = 'auto';
+        }
+
+        function openForm(type) {
+            state.mode = type;
+            const isMobile = window.innerWidth < 768;
+
+            if (type === 'LOGIN') {
+                targetBeamRotZ = -0.15;
+                targetScaleRotY = -Math.PI / 6;
+                targetCamPos.set(isMobile ? 0 : 4, isMobile ? -3 : 0, isMobile ? 22 : 8);
+                formLogin.classList.add('active');
+                formInfo.classList.remove('active');
+            } else {
+                targetBeamRotZ = 0.15;
+                targetScaleRotY = Math.PI / 6;
+                targetCamPos.set(isMobile ? 0 : -4, isMobile ? -3 : 0, isMobile ? 22 : 8);
+                formInfo.classList.add('active');
+                formLogin.classList.remove('active');
+            }
+
+            setTimeout(() => {
+                formsContainer.classList.add('active');
+                if (type === 'LOGIN') {
+                    const uInput = document.getElementById('login-username');
+                    if (uInput) uInput.focus();
+                }
+            }, 250);
+        }
+
+        function resetToIdle() {
+            state.mode = 'IDLE';
+            targetBeamRotZ = 0;
+            targetScaleRotY = 0;
+            targetCamPos.set(0, 2, window.innerWidth < 768 ? 28 : 16);
+            formsContainer.classList.remove('active');
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            const mouseX = (e.clientX / window.innerWidth) * 2 - 1;
+            const mouseY = -(e.clientY / window.innerHeight) * 2 + 1;
+            if (state.mode === 'IDLE') {
+                targetCamPos.x = mouseX * 1.2;
+                targetCamPos.y = 2 + mouseY * 0.4;
+            }
+        });
+
+        labelLogin.addEventListener('mouseenter', () => targetBeamRotZ = -0.05);
+        labelLogin.addEventListener('mouseleave', () => targetBeamRotZ = 0);
+        labelLogin.addEventListener('click', () => openForm('LOGIN'));
+
+        labelInfo.addEventListener('mouseenter', () => targetBeamRotZ = 0.05);
+        labelInfo.addEventListener('mouseleave', () => targetBeamRotZ = 0);
+        labelInfo.addEventListener('click', () => openForm('INFO'));
+
+        document.getElementById('switch-to-login-btn').addEventListener('click', () => openForm('LOGIN'));
+        btnBack.addEventListener('click', resetToIdle);
+
+        // إذا كان هناك خطأ دخول (Flash Message)، افتح نموذج الدخول فوراً لتسهيل إعادة المحاولة
+        if (document.getElementById('flash-toast')) {
+            openForm('LOGIN');
+        }
+
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = clock.getElapsedTime();
+
+            particles.position.y = Math.sin(time * 0.2) * 0.5;
+            particles.rotation.y = time * 0.05;
+
+            if (state.isReducedMotion) {
+                beamRotZ = targetBeamRotZ;
+                scaleRotY = targetScaleRotY;
+                camera.position.copy(targetCamPos);
+            } else {
+                const tension = 0.08;
+                const damping = 0.85;
+                beamVel += (targetBeamRotZ - beamRotZ) * tension;
+                beamVel *= damping;
+                beamRotZ += beamVel;
+
+                if (state.mode === 'IDLE' && Math.abs(beamVel) < 0.001) {
+                    beamRotZ += Math.sin(time * 1.5) * 0.003;
+                }
+
+                beamGroup.rotation.z = beamRotZ;
+                scaleRotY += (targetScaleRotY - scaleRotY) * 0.05;
+                scaleGroup.rotation.y = scaleRotY;
+                camera.position.lerp(targetCamPos, 0.05);
+            }
+            camera.lookAt(0, 1, 0);
+
+            const leftEndPos = new THREE.Vector3(-4, 0, 0);
+            leftEndPos.applyMatrix4(beamGroup.matrixWorld);
+            leftPanPivot.position.copy(leftEndPos);
+
+            const rightEndPos = new THREE.Vector3(4, 0, 0);
+            rightEndPos.applyMatrix4(beamGroup.matrixWorld);
+            rightPanPivot.position.copy(rightEndPos);
+
+            updateLabels();
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+            if (width < 768 && state.mode === 'IDLE') {
+                targetCamPos.z = 28;
+            } else if (state.mode === 'IDLE') {
+                targetCamPos.z = 16;
+            }
+        });
+
+        window.dispatchEvent(new Event('resize'));
+        animate();
+
+        // فحص التحديثات فور تشغيل التطبيق حتى قبل تسجيل الدخول
+        (async function checkStartupOta() {
+            try {
+                const res = await fetch('/api/ota-check', { cache: 'no-store' });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!data.update_available) return;
+                const banner = document.getElementById('login-ota-banner');
+                const title = document.getElementById('login-ota-title');
+                const notes = document.getElementById('login-ota-notes');
+                const laterBtn = document.getElementById('login-ota-later');
+                const nowBtn = document.getElementById('login-ota-now');
+                title.textContent = (data.is_mandatory ? '⚠️ تحديث إلزامي: ' : '🔄 يتوفر تحديث جديد: ') + 'v' + data.latest_version;
+                notes.textContent = data.release_notes || 'تحسينات وتحديثات أمنية.';
+                if (data.is_mandatory) {
+                    laterBtn.style.display = 'none';
+                    const btnSubmit = document.getElementById('ui-btn-login');
+                    if (btnSubmit) {
+                        btnSubmit.disabled = true;
+                        btnSubmit.textContent = '🔒 يرجى تحديث البرنامج للمتابعة';
+                    }
+                } else {
+                    laterBtn.onclick = () => { banner.style.display = 'none'; };
+                }
+                nowBtn.onclick = async () => {
+                    nowBtn.disabled = true;
+                    nowBtn.textContent = '⏳ جاري التحديث...';
+                    try {
+                        const up = await fetch('/api/ota-update', { method: 'POST' });
+                        const upJson = await up.json();
+                        notes.textContent = upJson.message || upJson.error || 'تم تنفيذ التحديث.';
+                    } catch (err) {
+                        notes.textContent = 'تعذر الاتصال بخادم التحديثات.';
+                        nowBtn.disabled = false;
+                        nowBtn.textContent = '⬇️ التحديث الآن';
+                    }
+                };
+                banner.style.display = 'block';
+            } catch (e) {}
+        })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+# ==========================================
+# LexTerm SaaS — Git Ignore Rules
+# ==========================================
+
+# 1. Credentials, Keys & Secrets (CRITICAL)
+master_bootstrap.json
+.env
+.env.*
+*.pem
+*.key
+*.cert
+
+# 2. Precompiled Executables & Build Artifacts
+dist/
+build/
+*.exe
+*.dll
+*.so
+*.dylib
+*.spec
+
+# 3. Python Cache & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+ENV/
+
+# 4. Databases & OTA Runtime Staging
+*.db
+*.sqlite
+*.sqlite3
+_ota_staging/
+*.log
+
+# 5. IDE, Editors & OS Files
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center mt-5">
+    <div class="col-md-8 col-lg-6">
+        <div class="card p-4 text-center shadow-lg border-warning">
+            <div class="mb-3" style="font-size: 3.2rem;">🌐</div>
+            <h3 class="gold-text fw-bold mb-2">تعذر الاتصال بقاعدة بيانات Neon السحابية</h3>
+            <p class="text-gray mb-4">
+                يرجى التأكد من اتصال جهازك بالإنترنت ومن صحة رابط <code>DATABASE_URL</code> الخاص بـ Neon في ملف الإعدادات (<code>.env</code>).
+                إذا كانت قاعدة البيانات في وضع السكون المؤقت (Cold Start)، اضغط على زر إعادة المحاولة بالأسفل.
+            </p>
+            {% if error_details %}
+            <div class="p-3 rounded mb-4 text-start small" dir="ltr" style="background: rgba(0,0,0,0.35); color: #FCA5A5; border: 1px solid rgba(252,165,165,0.25); font-family: monospace; overflow-x: auto;">
+                {{ error_details }}
+            </div>
+            {% endif %}
+            <div class="d-flex justify-content-center gap-3">
+                <a href="{{ request.full_path if request else '/' }}" class="btn btn-custom px-4 py-2">
+                    🔄 إعادة المحاولة الآن
+                </a>
+                <a href="{{ url_for('login') }}" class="btn btn-outline-light px-4 py-2">
+                    🏠 العودة لبوابة الدخول
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

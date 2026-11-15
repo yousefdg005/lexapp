@@ -1,0 +1,569 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+    <div>
+        <h2 class="fw-bold gold-text mb-1" style="font-family: 'Amiri', serif;">🧩 مساحة عمل المترجم واستوديو المحاذاة (Translator Workspace)</h2>
+        <p class="text-gray mb-0">استلام المهام وملفي Word، إجراء المحاذاة التفاعلية، استخراج ملف TMX، ثم استخراج المصطلحات بالذكاء الاصطناعي وإرسالها للمراجع</p>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- القائمة الجانبية للمهام المرسلة إلى حساب المترجم -->
+    <div class="col-lg-3">
+        <div class="card">
+            <div class="card-header py-3">📥 المهام الواردة لحسابك ({{ tasks|length }})</div>
+            <div class="card-body p-3">
+                <div class="d-flex flex-column gap-2">
+                    {% for t in tasks %}
+                    <a href="{{ url_for('translator_workspace', task_id=t.id) }}" class="text-decoration-none p-3 rounded border task-switch-link {% if active_task and active_task.id == t.id %}border-warning bg-dark{% else %}border-secondary{% endif %}" style="background: rgba(15, 27, 48, 0.85);">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold gold-text">#{{ t.id }} — {{ t.title }}</span>
+                        </div>
+                        <div class="small text-gray mb-2">{{ t.description or 'بدون وصف إضافي' }}</div>
+                        <div>
+                            {% if t.status == 'pending_alignment' %}
+                                <span class="badge bg-warning text-dark">🟡 بانتظار المحاذاة</span>
+                            {% elif t.status == 'aligned' %}
+                                <span class="badge bg-primary">🔵 تم توليد TMX</span>
+                            {% elif t.status == 'pending_review' %}
+                                <span class="badge bg-info text-dark">🟣 أُرسلت للمراجع</span>
+                            {% elif t.status == 'completed' %}
+                                <span class="badge bg-success">🟢 مكتملة</span>
+                            {% endif %}
+                        </div>
+                    </a>
+                    {% else %}
+                    <div class="text-center py-4 text-gray small">
+                        لا توجد مهام مرسلة إلى حسابك من مدير المشروع حتى الآن.
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- منطقة العمل الرئيسية للمهمة المختارة -->
+    <div class="col-lg-9">
+        {% if active_task %}
+        <!-- 1. تفاصيل المهمة وتحميل ملفي Word -->
+        <div class="card mb-4">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span>📌 المهمة النشطة: <strong>{{ active_task.title }}</strong></span>
+                <div class="d-flex gap-2 flex-wrap">
+                    <a href="{{ url_for('download_task_file', task_id=active_task.id, file_type='en') }}" class="btn btn-sm btn-outline-warning fw-bold">
+                        📥 تحميل ملف Word الإنجليزي ({{ active_task.en_filename }})
+                    </a>
+                    <a href="{{ url_for('download_task_file', task_id=active_task.id, file_type='ar') }}" class="btn btn-sm btn-outline-warning fw-bold">
+                        📥 تحميل ملف Word العربي ({{ active_task.ar_filename }})
+                    </a>
+                </div>
+            </div>
+            <div class="card-body p-4">
+                <p class="mb-3"><strong class="gold-text">وصف وتعليمات مدير المشروع:</strong> {{ active_task.description or 'لا توجد ملاحظات إضافية — يرجى محاذاة الملفين واستخراج الـ TMX ثم استخراج المصطلحات بالذكاء الاصطناعي.' }}</p>
+
+                <details class="mt-2">
+                    <summary class="btn btn-sm btn-outline-light">🔄 وضع ملفي Word للمحاذاة من جهازك أو إعادة المحاذاة التلقائية</summary>
+                    <form method="POST" action="{{ url_for('translator_realign_task', task_id=active_task.id) }}" enctype="multipart/form-data" class="row g-3 mt-1 p-3 rounded border border-secondary" onsubmit="return confirm('إعادة المحاذاة التلقائية ستستبدل الترتيب الحالي في الاستوديو. هل تريد المتابعة؟');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <div class="col-md-5">
+                            <label class="form-label small">ملف المصدر الإنجليزي (.docx) — اختياري</label>
+                            <input type="file" name="en_file" class="form-control form-control-sm" accept=".docx">
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small">ملف الهدف العربي (.docx) — اختياري</label>
+                            <input type="file" name="ar_file" class="form-control form-control-sm" accept=".docx">
+                        </div>
+                        <div class="col-md-2 d-flex align-items-end">
+                            <button type="submit" class="btn btn-sm btn-warning w-100 fw-bold">إعادة المحاذاة</button>
+                        </div>
+                    </form>
+                </details>
+            </div>
+        </div>
+
+        <!-- 2. استوديو المحاذاة التفاعلي وتوليد TMX -->
+        <div class="card mb-4">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span>🧩 الخطوة 1: استوديو المحاذاة التفاعلي (Alignment Studio)</span>
+                    <span class="badge bg-secondary" id="unitsCountBadge">0 وحدة</span>
+                </div>
+                <div class="d-flex gap-2 align-items-center flex-wrap">
+                    <input type="search" id="studioSearchInput" class="form-control form-control-sm" style="width: 210px;" placeholder="🔍 ابحث داخل جمل الاستوديو...">
+                    <button type="button" class="btn btn-sm btn-outline-info fw-bold" id="saveDraftBtn" title="حفظ المسودة بدون استخراج TMX">💾 حفظ المسودة</button>
+                    <button type="button" class="btn btn-sm btn-outline-warning fw-bold" id="addRowBtn">➕ إضافة وحدة</button>
+                    <button type="button" class="btn btn-sm btn-outline-light fw-bold" id="undoBtn">↩️ تراجع (Undo)</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary text-light" id="expandStudioBtn" title="توسيع مساحة الاستوديو">⛶ توسيع</button>
+                </div>
+            </div>
+            <div class="card-body p-3">
+                <div class="mb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="small text-gray">💡 اسحب (⠿) أو استخدم (▲▼) لمطابقة الجمل، أو ضع المؤشر داخل النص واضغط (✂️ تقسيم)، أو اضغط (🔗 دمج) لضم الوحدة مع الوحدة التي تليها.</span>
+                    <span id="studioToast" class="gold-text small fw-bold"></span>
+                </div>
+
+                <!-- ترويسة أعمدة الاستوديو -->
+                <div class="studio-header-bar">
+                    <div class="col-num">#</div>
+                    <div class="col-seg">🇬🇧 النص المصدر الإنجليزي (English Source — LTR)</div>
+                    <div class="col-seg">🇸🇦 النص الهدف العربي (Arabic Target — RTL)</div>
+                    <div class="col-act">إجراءات</div>
+                </div>
+
+                <div id="alignmentScroll">
+                    <div class="alignment-container" id="alignmentContainer"></div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mt-3">
+                    <button type="button" class="btn btn-custom px-4 py-2" id="saveTmxBtn">
+                        🚀 اعتماد المحاذاة النهائية واستخراج ملف الـ TMX
+                    </button>
+                    <div id="tmxDownloadArea">
+                        {% if active_task.tmx_data %}
+                        <a href="{{ url_for('download_task_file', task_id=active_task.id, file_type='tmx') }}" class="btn btn-success fw-bold px-4 py-2">
+                            💾 تنزيل ملف الـ TMX المستخرج
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+                <div id="tmxAlert" class="mt-3"></div>
+            </div>
+        </div>
+
+        <!-- 3. استخراج المصطلحات بالذكاء الاصطناعي فقط وإرسالها للمراجع -->
+        <div class="card mb-4">
+            <div class="card-header py-3">🤖 الخطوة 2: استخراج المصطلحات بالذكاء الاصطناعي فقط (AI Term Extractor)</div>
+            <div class="card-body p-4">
+                <p class="small text-gray mb-3">
+                    يتم استخراج المصطلحات آلياً من ملف الـ TMX المعتمد عبر الذكاء الاصطناعي فقط، وترسل مباشرة إلى حساب المراجع (Reviewer) لتدقيقها واعتمادها.
+                </p>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-bold">النموذج اللغوي للاستخراج</label>
+                        <select id="aiModelSelect" class="form-select">
+                            <option value="google/gemini-2.5-flash" {% if current_model == 'google/gemini-2.5-flash' %}selected{% endif %}>⚡ Gemini 2.5 Flash (OpenRouter)</option>
+                            <option value="openai/gpt-4o-mini" {% if current_model == 'openai/gpt-4o-mini' %}selected{% endif %}>⚖️ GPT-4o Mini (OpenRouter)</option>
+                            <option value="meta-llama/llama-4-maverick" {% if current_model == 'meta-llama/llama-4-maverick' %}selected{% endif %}>🦙 Llama 4 Maverick (OpenRouter)</option>
+                            <option value="llama-3.3-70b-versatile" {% if current_model == 'llama-3.3-70b-versatile' %}selected{% endif %}>🚀 Llama 3.3 70B (Groq)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-bold">مفتاح API (اختياري إذا كان مضبوطاً بالنظام)</label>
+                        <input type="password" id="customApiKey" class="form-control" placeholder="{{ '🔑 مفتاح المنظومة مفعل وجاهز' if has_system_api_key else 'أدخل مفتاح OpenRouter أو Groq...' }}">
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button type="button" class="btn btn-custom w-100 py-2" id="extractAiBtn">
+                            ⚡ استخراج المصطلحات بالـ AI وإرسالها للمراجع
+                        </button>
+                    </div>
+                </div>
+
+                <div id="aiStatusBox" class="mt-3"></div>
+
+                <!-- جدول عرض المصطلحات المستخرجة بالذكاء الاصطناعي (للقراءة فقط لدى المترجم) -->
+                <div id="extractedTermsWrapper" class="mt-4" style="display: none;">
+                    <h6 class="gold-text fw-bold mb-3">📊 المصطلحات التي استخرجها الذكاء الاصطناعي وأُرسلت للمراجع (عرض فقط):</h6>
+                    <div class="table-responsive dark-panel rounded-3">
+                        <table class="table table-dark-custom align-middle mb-0">
+                            <thead class="thead-gold">
+                                <tr>
+                                    <th>#</th>
+                                    <th>المصطلح الإنجليزي (EN)</th>
+                                    <th>المقابل العربي (AR)</th>
+                                    <th>المجال</th>
+                                    <th>التعريف بالذكاء الاصطناعي</th>
+                                </tr>
+                            </thead>
+                            <tbody id="extractedTermsBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="card p-5 text-center">
+            <h4 class="gold-text mb-2">لا توجد مهمة محددة حالياً</h4>
+            <p class="text-gray mb-0">عندما يرسل مدير المشروع مهمة جديدة إلى حسابك، ستظهر هنا تلقائياً مع ملفي الـ Word للبدء في المحاذاة.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% if active_task %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const csrfToken = {{ csrf_token() | tojson }};
+    const taskId = {{ active_task.id | tojson }};
+    const container = document.getElementById('alignmentContainer');
+    const scroller = document.getElementById('alignmentScroll');
+    const toastEl = document.getElementById('studioToast');
+    const unitsCountBadge = document.getElementById('unitsCountBadge');
+    const studioSearchInput = document.getElementById('studioSearchInput');
+
+    let data = {{ aligned_pairs | tojson }};
+    let historyStack = [];
+    let drag = null;
+    let isDirty = false;
+
+    // تحذير المستخدم إذا حاول إغلاق النافذة أو الانتقال لمهمة أخرى وهناك تعديلات غير محفوظة
+    window.addEventListener('beforeunload', function(e) {
+        if (isDirty) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
+
+    function toast(msg) {
+        toastEl.textContent = msg;
+        setTimeout(() => { if (toastEl.textContent === msg) toastEl.textContent = ''; }, 3500);
+    }
+
+    function saveState() {
+        historyStack.push(JSON.stringify(data));
+        if (historyStack.length > 50) historyStack.shift();
+        isDirty = true;
+    }
+
+    function moveCell(index, type, direction) {
+        const targetIndex = index + direction;
+        if (targetIndex < 0 || targetIndex >= data.length) return;
+        saveState();
+        const temp = data[index][type];
+        data[index][type] = data[targetIndex][type];
+        data[targetIndex][type] = temp;
+        renderRows();
+    }
+
+    function makeCell(type, index) {
+        const cell = document.createElement('div');
+        cell.className = 'align-cell';
+        cell.dataset.index = index;
+        cell.dataset.type = type;
+
+        const handleContainer = document.createElement('div');
+        handleContainer.className = 'handle-container';
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.className = 'move-btn';
+        upBtn.textContent = '▲';
+        upBtn.title = 'تبديل مع الخلية الأعلى';
+        upBtn.onclick = () => moveCell(index, type, -1);
+
+        const handle = document.createElement('div');
+        handle.className = 'handle';
+        handle.textContent = '⠿';
+        handle.draggable = true;
+        handle.title = 'اسحب للتبديل مع خلية أخرى';
+
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button';
+        downBtn.className = 'move-btn';
+        downBtn.textContent = '▼';
+        downBtn.title = 'تبديل مع الخلية الأسفل';
+        downBtn.onclick = () => moveCell(index, type, 1);
+
+        handleContainer.append(upBtn, handle, downBtn);
+
+        const box = document.createElement('div');
+        box.className = 'card-box ' + (type === 'en' ? 'en-box' : 'ar-box');
+        box.dataset.index = index;
+        box.dataset.type = type;
+        box.contentEditable = 'true';
+        box.textContent = data[index][type] || '';
+
+        let prevText = box.textContent;
+        box.addEventListener('focus', () => { prevText = box.textContent; });
+        box.addEventListener('blur', () => {
+            const currentText = box.innerText.replace(/\n$/, '').trim();
+            if (prevText !== currentText) {
+                saveState();
+                data[index][type] = currentText;
+            }
+        });
+        box.addEventListener('input', () => {
+            data[index][type] = box.innerText.replace(/\n$/, '');
+            isDirty = true;
+        });
+
+        // منع لصق تنسيقات HTML والجداول من Word والاقتصار على النص الصافي
+        box.addEventListener('paste', (e) => {
+            e.preventDefault();
+            const plain = (e.clipboardData || window.clipboardData).getData('text/plain');
+            document.execCommand('insertText', false, plain);
+        });
+
+        handle.addEventListener('dragstart', (e) => {
+            drag = {index, type};
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(index));
+        });
+        cell.addEventListener('dragover', (e) => {
+            if (!drag || drag.type !== type) return;
+            e.preventDefault();
+            cell.classList.add('drag-over');
+        });
+        cell.addEventListener('dragleave', () => cell.classList.remove('drag-over'));
+        cell.addEventListener('drop', (e) => {
+            e.preventDefault();
+            cell.classList.remove('drag-over');
+            if (!drag || drag.type !== type || drag.index === index) { drag = null; return; }
+            saveState();
+            const t = data[drag.index][type];
+            data[drag.index][type] = data[index][type];
+            data[index][type] = t;
+            drag = null;
+            renderRows();
+        });
+
+        cell.append(handleContainer, box);
+        return cell;
+    }
+
+    function splitUnit(index) {
+        const sel = window.getSelection();
+        if (!sel.rangeCount || !sel.anchorNode) { toast('⚠️ ضع المؤشر داخل النص أولاً لتحديد موضع التقسيم'); return; }
+        const el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+        const box = el && el.closest('.card-box');
+        if (!box || Number(box.dataset.index) !== index) { toast('⚠️ ضع المؤشر داخل نص هذه الوحدة ثم اضغط تقسيم'); return; }
+        const type = box.dataset.type;
+        const pre = document.createRange();
+        pre.selectNodeContents(box);
+        pre.setEnd(sel.anchorNode, sel.anchorOffset);
+        const full = data[index][type] || '';
+        const offset = Math.min(pre.toString().length, full.length);
+        const part1 = full.slice(0, offset).trim();
+        const part2 = full.slice(offset).trim();
+        if (!part1 || !part2) { toast('⚠️ ضع المؤشر في منتصف النص لتقسيمه إلى جزأين'); return; }
+
+        saveState();
+        data[index][type] = part1;
+        const nr = {en: '', ar: ''};
+        nr[type] = part2;
+        data.splice(index + 1, 0, nr);
+        renderRows();
+        toast('✂️ تم تقسيم النص إلى وحدتين');
+    }
+
+    function mergeWithNext(index) {
+        if (index >= data.length - 1) {
+            toast('⚠️ هذه هي الوحدة الأخيرة، لا توجد وحدة تالية لدمجها معها');
+            return;
+        }
+        saveState();
+        const curr = data[index];
+        const next = data[index + 1];
+        curr.en = [curr.en, next.en].map(s => (s || '').trim()).filter(Boolean).join(' ');
+        curr.ar = [curr.ar, next.ar].map(s => (s || '').trim()).filter(Boolean).join(' ');
+        data.splice(index + 1, 1);
+        renderRows();
+        toast('🔗 تم دمج الوحدة مع الوحدة التالية بنجاح');
+    }
+
+    function deleteRow(index) {
+        saveState();
+        data.splice(index, 1);
+        renderRows();
+        toast('🗑️ تم حذف الوحدة');
+    }
+
+    function renderRows() {
+        const prevScrollTop = scroller.scrollTop;
+        const filterQuery = (studioSearchInput ? studioSearchInput.value : '').trim().toLowerCase();
+        container.textContent = '';
+
+        if (unitsCountBadge) {
+            unitsCountBadge.textContent = data.length + ' وحدة';
+        }
+
+        data.forEach((item, index) => {
+            if (filterQuery) {
+                const enTxt = (item.en || '').toLowerCase();
+                const arTxt = (item.ar || '').toLowerCase();
+                if (!enTxt.includes(filterQuery) && !arTxt.includes(filterQuery)) {
+                    return;
+                }
+            }
+
+            const row = document.createElement('div');
+            row.className = 'segment-row';
+            if (!item.en || !item.ar) {
+                row.classList.add('empty-pair-warning');
+            }
+
+            const num = document.createElement('div');
+            num.className = 'segment-num';
+            num.textContent = '[' + (index + 1) + ']';
+
+            const grp = document.createElement('div');
+            grp.className = 'action-btn-group';
+
+            const sp = document.createElement('button');
+            sp.type = 'button';
+            sp.className = 'btn-ctrl';
+            sp.textContent = '✂️ تقسيم';
+            sp.title = 'تقسيم النص عند موضع المؤشر';
+
+            const mrg = document.createElement('button');
+            mrg.type = 'button';
+            mrg.className = 'btn-ctrl btn-merge';
+            mrg.textContent = '🔗 دمج للأسفل';
+            mrg.title = 'دمج هذه الوحدة مع الوحدة التي تليها';
+
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'btn-ctrl btn-del';
+            del.textContent = '🗑️ حذف';
+            del.title = 'حذف هذا الصف بالكامل';
+
+            [sp, mrg, del].forEach(b => b.addEventListener('mousedown', e => e.preventDefault()));
+            sp.addEventListener('click', () => splitUnit(index));
+            mrg.addEventListener('click', () => mergeWithNext(index));
+            del.addEventListener('click', () => deleteRow(index));
+            grp.append(sp, mrg, del);
+
+            row.append(num, makeCell('en', index), makeCell('ar', index), grp);
+            container.appendChild(row);
+        });
+
+        scroller.scrollTop = prevScrollTop;
+    }
+
+    if (studioSearchInput) {
+        studioSearchInput.addEventListener('input', renderRows);
+    }
+
+    document.getElementById('expandStudioBtn').addEventListener('click', function() {
+        scroller.classList.toggle('studio-expanded');
+        this.textContent = scroller.classList.contains('studio-expanded') ? '🗗 تصغير' : '⛶ توسيع';
+    });
+
+    document.getElementById('addRowBtn').addEventListener('click', () => {
+        saveState();
+        data.push({en: '', ar: ''});
+        if (studioSearchInput && studioSearchInput.value) {
+            studioSearchInput.value = '';
+        }
+        renderRows();
+        scroller.scrollTop = scroller.scrollHeight;
+    });
+
+    document.getElementById('undoBtn').addEventListener('click', () => {
+        if (!historyStack.length) { toast('لا يوجد إجراء للتراجع عنه'); return; }
+        data = JSON.parse(historyStack.pop());
+        renderRows();
+        toast('↩️ تم التراجع عن آخر خطوة');
+    });
+
+    // حفظ المسودة في قاعدة البيانات
+    document.getElementById('saveDraftBtn').addEventListener('click', async function() {
+        const btn = this;
+        btn.disabled = true;
+        try {
+            const res = await fetch(`/translator/task/${taskId}/save-draft`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({pairs: data})
+            });
+            const out = await res.json();
+            if (res.ok) {
+                isDirty = false;
+                toast(`💾 ${out.message} (${out.saved_at})`);
+            } else {
+                toast(`⚠️ ${out.error || 'تعذر حفظ المسودة'}`);
+            }
+        } catch (err) {
+            toast('⚠️ خطأ في الاتصال أثناء حفظ المسودة');
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    renderRows();
+
+    // حفظ المحاذاة النهائية وتوليد TMX
+    document.getElementById('saveTmxBtn').addEventListener('click', async function() {
+        const btn = this;
+        const alertBox = document.getElementById('tmxAlert');
+        btn.disabled = true;
+        btn.textContent = '⏳ جاري حفظ المحاذاة وتوليد ملف TMX...';
+        try {
+            const res = await fetch(`/translator/task/${taskId}/save-tmx`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({pairs: data})
+            });
+            const out = await res.json();
+            if (res.ok) {
+                isDirty = false;
+                alertBox.innerHTML = `<div class="alert alert-success">${escapeHtml(out.message)}</div>`;
+                document.getElementById('tmxDownloadArea').innerHTML = `
+                    <a href="${escapeHtml(out.download_url)}" class="btn btn-success fw-bold px-4 py-2">
+                        💾 تنزيل ملف الـ TMX المستخرج (${Number(out.units_count) || 0} وحدة)
+                    </a>`;
+            } else {
+                alertBox.innerHTML = `<div class="alert alert-danger">${escapeHtml(out.error || 'حدث خطأ')}</div>`;
+            }
+        } catch (err) {
+            alertBox.innerHTML = `<div class="alert alert-danger">خطأ في الاتصال بالخادم.</div>`;
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '🚀 اعتماد المحاذاة النهائية واستخراج ملف الـ TMX';
+        }
+    });
+
+    // استخراج المصطلحات بالذكاء الاصطناعي فقط (محصن ضد XSS)
+    document.getElementById('extractAiBtn').addEventListener('click', async function() {
+        const btn = this;
+        const statusBox = document.getElementById('aiStatusBox');
+        const model = document.getElementById('aiModelSelect').value;
+        const apiKey = document.getElementById('customApiKey').value;
+
+        btn.disabled = true;
+        statusBox.innerHTML = `<div class="alert alert-info">🤖 جاري تحليل ملف الـ TMX واستخراج المصطلحات القانونية بالذكاء الاصطناعي... يرجى الانتظار.</div>`;
+
+        try {
+            const res = await fetch(`/translator/task/${taskId}/extract-ai`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({model: model, api_key: apiKey})
+            });
+            const out = await res.json();
+            if (res.ok) {
+                statusBox.innerHTML = `<div class="alert alert-success fw-bold">✅ ${escapeHtml(out.message)}</div>`;
+                const tbody = document.getElementById('extractedTermsBody');
+                tbody.innerHTML = '';
+                (out.extracted_terms || []).forEach((t, idx) => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td class="gold-text fw-bold">${idx + 1}</td>
+                        <td class="gold-text fw-bold" dir="ltr">${escapeHtml(t.en)}</td>
+                        <td class="fw-bold">${escapeHtml(t.ar)}</td>
+                        <td><span class="badge bg-secondary">${escapeHtml(t.subject_field)}</span></td>
+                        <td class="small text-gray">${escapeHtml(t.definition)}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+                document.getElementById('extractedTermsWrapper').style.display = 'block';
+            } else {
+                statusBox.innerHTML = `<div class="alert alert-danger">⚠️ ${escapeHtml(out.error || 'تعذر الاستخراج')}</div>`;
+            }
+        } catch (err) {
+            statusBox.innerHTML = `<div class="alert alert-danger">حدث خطأ أثناء الاتصال بالخادم.</div>`;
+        } finally {
+            btn.disabled = false;
+        }
+    });
+});
+</script>
+{% endif %}
+{% endblock %}

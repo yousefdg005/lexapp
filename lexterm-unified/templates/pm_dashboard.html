@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+    <div>
+        <h2 class="fw-bold gold-text mb-1" style="font-family: 'Amiri', serif;">📊 لوحة مدير المشروع (Project Manager Dashboard)</h2>
+        <p class="text-gray mb-0">إسناد المهام للمترجمين، متابعة سير المحاذاة والمراجعة، إدارة حسابات الفريق، وسحب القاموس المحفوظ</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ url_for('dictionary') }}" class="btn btn-outline-warning fw-bold">📖 تصفح القاموس المحفوظ</a>
+        <a href="{{ url_for('export_excel') }}" class="btn btn-custom px-4">📥 سحب القاموس Excel (.xlsx)</a>
+        <a href="{{ url_for('export_csv') }}" class="btn btn-outline-light fw-bold">📄 تصدير CSV</a>
+        <a href="{{ url_for('export_tbx') }}" class="btn btn-outline-info fw-bold">📦 تصدير TBX</a>
+    </div>
+</div>
+
+<!-- صف الإحصائيات السريعة -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3 col-sm-6">
+        <div class="stat-card">
+            <div class="text-gray small fw-bold mb-1">⏳ المهام المعلقة / قيد العمل</div>
+            <div class="stat-number">{{ pending_tasks_count }}</div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="stat-card">
+            <div class="text-gray small fw-bold mb-1">✅ المهام المنجزة بالكامل</div>
+            <div class="stat-number text-success">{{ completed_tasks_count }}</div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="stat-card">
+            <div class="text-gray small fw-bold mb-1">🔍 مصطلحات بانتظار المراجع</div>
+            <div class="stat-number text-info">{{ pending_terms_count }}</div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6">
+        <div class="stat-card">
+            <div class="text-gray small fw-bold mb-1">📚 إجمالي القاموس المحفوظ</div>
+            <div class="stat-number">{{ approved_terms_count }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- العمود الأيمن: إرسال مهمة جديدة + إدارة الفريق + إعدادات الذكاء الاصطناعي -->
+    <div class="col-lg-4">
+        <!-- 1. إرسال مهمة جديدة إلى مترجم -->
+        <div class="card mb-4">
+            <div class="card-header py-3">📤 إرسال مهمة جديدة (Task) إلى مترجم</div>
+            <div class="card-body p-4">
+                {% if not translators %}
+                <div class="p-3 mb-3 rounded border border-warning small text-warning" style="background: rgba(201,150,60,0.10);">
+                    ⚠️ لا يوجد مترجمون مسجلون حالياً. يرجى إنشاء حساب مترجم من قسم <strong>"إدارة حسابات الفريق"</strong> بالأسفل أولاً.
+                </div>
+                {% endif %}
+                <form method="POST" action="{{ url_for('pm_create_task') }}" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">عنوان المهمة</label>
+                        <input type="text" name="title" class="form-control" placeholder="مثال: ترجمة ومحاذاة عقد التوريد البحري" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">تحديد المترجم المستلم</label>
+                        <select name="translator_id" class="form-select" required>
+                            <option value="" disabled selected>-- اختر حساب المترجم --</option>
+                            {% for tr in translators %}
+                            <option value="{{ tr.id }}">👤 {{ tr.username }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">ملف Word الأول — المصدر الإنجليزي (.docx)</label>
+                        <input type="file" name="en_file" class="form-control" accept=".docx" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">ملف Word الثاني — الهدف العربي (.docx)</label>
+                        <input type="file" name="ar_file" class="form-control" accept=".docx" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">وصف المهمة وتعليمات مدير المشروع</label>
+                        <textarea name="description" class="form-control" rows="3" placeholder="اكتب وصفاً لما تريده من المترجم في هذه المهمة..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-custom w-100 py-2" {% if not translators %}disabled{% endif %}>
+                        🚀 إرسال المهمة والملفين إلى حساب المترجم
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- 2. إدارة حسابات الفريق (مترجم / مراجع / محرر) -->
+        <div class="card mb-4">
+            <div class="card-header py-3">👥 إدارة حسابات الفريق (الأدوار)</div>
+            <div class="card-body p-4">
+                <form method="POST" action="{{ url_for('pm_create_user') }}" class="mb-4">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold">اسم المستخدم الجديد</label>
+                        <input type="text" name="username" class="form-control form-control-sm" placeholder="مثال: translator_1" required minlength="3">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold">الدور في المنظومة</label>
+                        <select name="role" class="form-select form-select-sm" required>
+                            <option value="translator">2 - مترجم (Translator — محاذاة + TMX + استخراج AI)</option>
+                            <option value="reviewer">3 - مراجع (Reviewer — تدقيق وتعديل واعتماد المصطلحات)</option>
+                            <option value="editor">4 - محرر (Editor — إدارة القاموس المحفوظ)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">كلمة المرور المبدئية (8 أحرف على الأقل)</label>
+                        <input type="password" name="password" class="form-control form-control-sm" placeholder="8 أحرف أو أرقام على الأقل" required minlength="8">
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-success w-100 fw-bold py-2">➕ إنشاء الحساب</button>
+                </form>
+
+                <hr class="border-secondary">
+                <h6 class="gold-text fw-bold mb-3">الحسابات المسجلة حالياً ({{ all_users|length }})</h6>
+                <div class="d-flex flex-column gap-2" style="max-height: 320px; overflow-y: auto;">
+                    {% for u in all_users %}
+                    <div class="p-2 rounded border border-secondary" style="background: rgba(10,18,32,0.55);">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div>
+                                <span class="fw-bold text-light">{{ u.username }}</span>
+                                <span class="badge bg-secondary ms-1">
+                                    {% if u.role == 'pm' %}مدير المشروع{% elif u.role == 'translator' %}مترجم{% elif u.role == 'reviewer' %}مراجع{% elif u.role == 'editor' %}محرر{% else %}{{ u.role }}{% endif %}
+                                </span>
+                            </div>
+                            <div class="d-flex gap-1 align-items-center">
+                                <button type="button" class="btn btn-sm btn-outline-warning py-0 px-2" style="font-size:0.75rem;" onclick="document.getElementById('pw-reset-{{ u.id }}').classList.toggle('d-none')">
+                                    🔑 تغيير كلمة السر
+                                </button>
+                                {% if u.role != 'pm' %}
+                                <form method="POST" action="{{ url_for('pm_delete_user', user_id=u.id) }}" onsubmit="return confirm('حذف حساب {{ u.username }}؟');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size:0.75rem;" title="حذف الحساب">🗑️</button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <form id="pw-reset-{{ u.id }}" method="POST" action="{{ url_for('pm_reset_password', user_id=u.id) }}" class="mt-2 d-none d-flex gap-1">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="password" name="new_password" class="form-control form-control-sm" placeholder="كلمة سر جديدة (8+ أحرف)" required minlength="8">
+                            <button type="submit" class="btn btn-sm btn-warning fw-bold">حفظ</button>
+                        </form>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. إعدادات مفتاح الذكاء الاصطناعي للمنظومة -->
+        <div class="card mb-4">
+            <div class="card-header py-3">🤖 إعدادات محرك الذكاء الاصطناعي (AI Key)</div>
+            <div class="card-body p-4">
+                <form method="POST" action="{{ url_for('pm_save_ai_settings') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">مفتاح OpenRouter أو Groq API</label>
+                        <input type="password" name="ai_api_key" class="form-control form-control-sm" placeholder="{{ '🔑 المفتاح محفوظ — أدخل مفتاحاً جديداً للتحديث' if has_api_key else 'sk-or-v1-... أو gsk_...' }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">النموذج الافتراضي للاستخراج</label>
+                        <select name="ai_model" class="form-select form-select-sm">
+                            <option value="google/gemini-2.5-flash" {% if current_model == 'google/gemini-2.5-flash' %}selected{% endif %}>⚡ Gemini 2.5 Flash (OpenRouter)</option>
+                            <option value="openai/gpt-4o-mini" {% if current_model == 'openai/gpt-4o-mini' %}selected{% endif %}>⚖️ GPT-4o Mini (OpenRouter)</option>
+                            <option value="meta-llama/llama-4-maverick" {% if current_model == 'meta-llama/llama-4-maverick' %}selected{% endif %}>🦙 Llama 4 Maverick (OpenRouter)</option>
+                            <option value="llama-3.3-70b-versatile" {% if current_model == 'llama-3.3-70b-versatile' %}selected{% endif %}>🚀 Llama 3.3 70B (Groq Cloud)</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold py-2">💾 حفظ إعدادات الذكاء الاصطناعي</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- العمود الأيسر: متابعة سير العمل والمهام المعلقة والمنجزة -->
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                <span>📋 متابعة سير العمل والمهام (Workflow & Tasks Tracker)</span>
+                <span class="badge bg-warning text-dark">إجمالي المهام: {{ tasks|length }}</span>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-dark-custom align-middle mb-0">
+                        <thead class="thead-gold">
+                            <tr>
+                                <th class="text-center">#</th>
+                                <th>عنوان المهمة والوصف</th>
+                                <th>المترجم المكلف</th>
+                                <th>الملفات المرفقة والـ TMX</th>
+                                <th class="text-center">حالة المهمة وسير العمل</th>
+                                <th class="text-center">المصطلحات</th>
+                                <th class="text-center">إجراء</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for t in tasks %}
+                            <tr>
+                                <td class="text-center gold-text fw-bold">{{ t.id }}</td>
+                                <td>
+                                    <div class="fw-bold gold-text">{{ t.title }}</div>
+                                    <div class="small text-gray mt-1">{{ t.description or 'بدون وصف إضافي' }}</div>
+                                    <small class="text-muted" style="font-size: 0.78rem;">📅 {{ t.created_at.strftime('%Y-%m-%d %H:%M') if t.created_at else '' }}</small>
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-column gap-1">
+                                        <span class="badge bg-dark border border-warning text-warning px-2 py-1">
+                                            👤 {{ t.translator.username if t.translator else 'غير محدد' }}
+                                        </span>
+                                        {% if translators|length > 1 %}
+                                        <form method="POST" action="{{ url_for('pm_reassign_task', task_id=t.id) }}" class="d-flex gap-1 mt-1">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <select name="translator_id" class="form-select form-select-sm py-0 px-1" style="font-size: 0.72rem;" onchange="this.form.submit()" title="نقل المهمة لمترجم آخر">
+                                                {% for tr in translators %}
+                                                <option value="{{ tr.id }}" {% if tr.id == t.translator_id %}selected{% endif %}>نقل إلى: {{ tr.username }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </form>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-column gap-1">
+                                        <a href="{{ url_for('download_task_file', task_id=t.id, file_type='en') }}" class="btn btn-sm btn-outline-light text-start py-1" style="font-size: 0.78rem;" title="{{ t.en_filename }}">
+                                            📄 EN: {{ t.en_filename[:22] ~ ('...' if t.en_filename|length > 22 else '') }}
+                                        </a>
+                                        <a href="{{ url_for('download_task_file', task_id=t.id, file_type='ar') }}" class="btn btn-sm btn-outline-light text-start py-1" style="font-size: 0.78rem;" title="{{ t.ar_filename }}">
+                                            📄 AR: {{ t.ar_filename[:22] ~ ('...' if t.ar_filename|length > 22 else '') }}
+                                        </a>
+                                        {% if t.tmx_data %}
+                                        <a href="{{ url_for('download_task_file', task_id=t.id, file_type='tmx') }}" class="btn btn-sm btn-info fw-bold py-1" style="font-size: 0.78rem;">
+                                            💾 تحميل ملف TMX المنجز
+                                        </a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td class="text-center">
+                                    {% if t.status == 'pending_alignment' %}
+                                        <span class="badge bg-warning text-dark px-3 py-2">🟡 معلقة عند المترجم (بانتظار المحاذاة)</span>
+                                    {% elif t.status == 'aligned' %}
+                                        <span class="badge bg-primary px-3 py-2">🔵 تمت المحاذاة والـ TMX (بانتظار استخراج AI)</span>
+                                    {% elif t.status == 'pending_review' %}
+                                        <span class="badge bg-info text-dark px-3 py-2">🟣 تم الاستخراج — قيد مراجعة الـ Reviewer</span>
+                                    {% elif t.status == 'completed' %}
+                                        <span class="badge bg-success px-3 py-2">🟢 مهمة منجزة بالكامل</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-center">
+                                    <span class="fw-bold text-light">{{ t.extracted_terms|length }}</span> مصطلح
+                                </td>
+                                <td class="text-center">
+                                    <form method="POST" action="{{ url_for('pm_delete_task', task_id=t.id) }}" onsubmit="return confirm('هل أنت متأكد من حذف هذه المهمة؟');">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="حذف المهمة">🗑️</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="7" class="text-center py-5 text-gray">
+                                    لا توجد مهام مرسلة حتى الآن. استخدم النموذج على اليمين لإرسال أول مهمة لمترجم.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

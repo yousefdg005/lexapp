@@ -1,0 +1,14 @@
+dist/
+build/
+__pycache__/
+*.pyc
+*.pyo
+*.spec
+*.exe
+*.bat
+*.pdf
+*.zip
+*.db
+.env
+master_bootstrap.json
+.git/

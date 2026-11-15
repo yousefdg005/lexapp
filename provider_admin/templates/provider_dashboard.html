@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-bs-theme="dark" id="htmlRoot">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>LexTerm Provider Admin — إدارة الوكالات والتحديثات</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo_icon.png') }}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        html[data-bs-theme="light"] body {
+            background: #f4f6f9 !important;
+            color: #1c2430 !important;
+        }
+        html[data-bs-theme="light"] .card {
+            background: #ffffff !important;
+            color: #1c2430 !important;
+            border-color: #d7dee8 !important;
+        }
+        html[data-bs-theme="light"] .card-header {
+            background: #f8fafc !important;
+            border-bottom-color: #e2e8f0 !important;
+        }
+        html[data-bs-theme="light"] .table-dark-custom {
+            color: #1c2430 !important;
+            background: #ffffff !important;
+        }
+        html[data-bs-theme="light"] .navbar {
+            background: #0f1b2d !important;
+        }
+        html[data-bs-theme="light"] .text-gray,
+        html[data-bs-theme="light"] .text-muted {
+            color: #5c6b80 !important;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark mb-4">
+        <div class="container-fluid px-4">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('provider_dashboard') }}">
+                <img src="{{ url_for('static', filename='img/logo.jpg') }}" alt="LexTerm" class="brand-logo">
+                <span class="brand-word"><span class="lex">Lex</span><span class="term">Term</span></span>
+                <span class="badge bg-warning text-dark fw-bold px-2 py-1 ms-1">Provider Control</span>
+            </a>
+
+            <div class="d-flex align-items-center gap-2 ms-auto flex-wrap">
+                {% if master_configured %}
+                    <span class="badge bg-success px-2 py-2">🟢 Master DB متصل</span>
+                    <a href="{{ url_for('provider_download_bootstrap') }}" class="btn btn-sm btn-outline-info fw-bold" title="تنزيل ملف الإعداد لتوزيعه مع برنامج العملاء">
+                        📦 تنزيل master_bootstrap.json
+                    </a>
+                {% else %}
+                    <span class="badge bg-danger px-2 py-2">🔴 بانتظار ربط Master DB</span>
+                {% endif %}
+
+                <button type="button" class="btn btn-sm btn-outline-warning" id="themeToggleBtn" title="تبديل الوضع الليلي/النهاري">
+                    ☀️ الوضع النهاري
+                </button>
+
+                <span class="role-badge">🛡️ {{ provider_username }}</span>
+
+                <form method="POST" action="{{ url_for('provider_logout') }}" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm btn-outline-danger fw-bold">تسجيل الخروج</button>
+                </form>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid px-4 mb-5">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <!-- تنبيه تغيير البيانات المؤقتة للمزود -->
+        {% if master_configured and must_change_password %}
+        <div class="alert alert-warning border-warning shadow-sm d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+            <div>
+                <strong>🔐 تنبيه أمني: ما زلت تستخدم بيانات الدخول المؤقتة لحساب المزود!</strong>
+                <div class="small">يرجى تغيير اسم المستخدم وكلمة المرور المؤقتة (<code>Provider@2026</code>) من قسم «تأمين حساب المزود» بالأسفل لحماية لوحة التحكم.</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-dark fw-bold" data-bs-toggle="modal" data-bs-target="#providerCredsModal">
+                ✏️ تغيير اسم المستخدم وكلمة المرور الآن
+            </button>
+        </div>
+        {% endif %}
+
+        <!-- بطاقة إعداد قاعدة بيانات المزود الرئيسية (الطريقة 1) -->
+        {% if not master_configured %}
+        <div class="card border-warning shadow-lg mb-4" style="border-width: 2px !important;">
+            <div class="card-header py-3">
+                <h5 class="mb-0 gold-text fw-bold">🔌 الخطوة 1 (إلزامية): ربط قاعدة بيانات المزود الرئيسية (Master Neon PostgreSQL)</h5>
+            </div>
+            <div class="card-body p-4">
+                <p class="small text-muted mb-3">
+                    الصق رابط قاعدة بيانات <strong>Master PostgreSQL (Neon)</strong> الخاصة بك أدناه. سيقوم التطبيق بفحص الاتصال، إنشاء جداول المزود (<code>tenants</code>, <code>telemetry_summary</code>, <code>app_releases</code>, <code>provider_admin</code>)، توليد مفتاح التشفير <strong>AES-256</strong> تلقائياً، وحفظ ملف الإعداد <code>master_bootstrap.json</code> في تطبيقي المزود والعملاء معاً.
+                </p>
+                <form method="POST" action="{{ url_for('provider_setup_master') }}" class="row g-3 align-items-end">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="col-lg-9">
+                        <label class="form-label fw-bold small">رابط قاعدة بيانات المزود (Master DB Connection String / أمر psql من Neon)</label>
+                        <input type="text" name="master_db_url" class="form-control" dir="ltr" placeholder="postgresql://user:pass@ep-xxxx.aws.neon.tech/masterdb?sslmode=require" required>
+                    </div>
+                    <div class="col-lg-3 d-grid">
+                        <button type="submit" class="btn btn-gold fw-bold py-2">🚀 ربط وتهيئة قاعدة المزود</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        {% else %}
+
+        <!-- شريط الإحصاءات العامة ووضع الخصوصية -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-2 col-6">
+                <div class="card p-3 h-100 text-center">
+                    <div class="small text-muted">إجمالي الوكالات</div>
+                    <div class="fs-2 fw-bold gold-text">{{ stats.total }}</div>
+                </div>
+            </div>
+            <div class="col-md-2 col-6">
+                <div class="card p-3 h-100 text-center">
+                    <div class="small text-muted">الوكالات النشطة</div>
+                    <div class="fs-2 fw-bold text-success">{{ stats.active }}</div>
+                </div>
+            </div>
+            <div class="col-md-2 col-6">
+                <div class="card p-3 h-100 text-center">
+                    <div class="small text-muted">المعلقة / المنتهية</div>
+                    <div class="fs-2 fw-bold text-danger">{{ stats.suspended + stats.expired }}</div>
+                </div>
+            </div>
+            <div class="col-md-3 col-6">
+                <div class="card p-3 h-100 text-center">
+                    <div class="small text-muted">توافق التحديثات (OTA)</div>
+                    {% if latest_release %}
+                        <div class="fw-bold text-info mt-1">v{{ latest_release.version }}</div>
+                        <div class="small text-muted mt-1">محدّثة: <strong class="text-success">{{ stats.updated_ota }}</strong> | قديمة: <strong class="text-warning">{{ stats.outdated_ota }}</strong></div>
+                    {% else %}
+                        <div class="small text-muted mt-2">لم تُنشر تحديثات بعد</div>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-md-3 col-12">
+                <div class="card p-3 h-100 border-info d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="fw-bold text-info small mb-1">🛡️ وضع الخصوصية الكاملة (Zero Content Exposure)</div>
+                        <div class="text-muted" style="font-size: 0.78rem;">تصل المزود أرقام إحصائية فقط (عدد المستخدمين والمشاريع والصفوف) بدون أي وصول لنصوص الترجمة أو مصطلحات العملاء.</div>
+                    </div>
+                    <div class="d-flex gap-2 mt-2">
+                        <button type="button" class="btn btn-sm btn-outline-warning w-100 fw-bold" data-bs-toggle="modal" data-bs-target="#providerCredsModal">🔐 حساب المزود</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary w-100 fw-bold" data-bs-toggle="modal" data-bs-target="#masterDbConfigModal">🗄️ إعدادات الربط</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <!-- العمود الأيمن: إنشاء وكالة جديدة + بث التحديثات (OTA) -->
+            <div class="col-lg-4 d-flex flex-column gap-4">
+                <!-- 1. وحدة إنشاء حساب وكالة جديد -->
+                <div class="card border-warning">
+                    <div class="card-header py-3">
+                        <span class="fw-bold gold-text">🏢 1. إنشاء حساب وكالة / عميل جديد</span>
+                    </div>
+                    <div class="card-body p-4">
+                        <form method="POST" action="{{ url_for('provider_create_agency') }}" id="createAgencyForm">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">اسم دخول مدير المشروع (PM Username / Email)</label>
+                                <input type="text" name="pm_username" class="form-control form-control-sm" dir="ltr" placeholder="agency1_pm أو pm@agency.com" required minlength="3">
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">كلمة المرور المؤقتة الأولية</label>
+                                <input type="text" name="temp_password" class="form-control form-control-sm" dir="ltr" placeholder="8 أحرف فأكثر..." required minlength="8">
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">رابط قاعدة بيانات الوكالة المنفصلة (Tenant DB URI)</label>
+                                <input type="text" name="tenant_db_uri" id="tenantDbUriInput" class="form-control form-control-sm" dir="ltr" placeholder="postgresql://user:pass@ep-xxxx.aws.neon.tech/agency1" required>
+                                <div class="d-flex justify-content-between align-items-center mt-2 gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-info fw-bold" id="testTenantDbBtn">
+                                        🔌 فحص وتهيئة قاعدة الوكالة الآن
+                                    </button>
+                                    <span id="testTenantDbResult" class="small"></span>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">تاريخ انتهاء الاشتراك</label>
+                                <input type="date" name="subscription_expiry" class="form-control form-control-sm" value="{{ default_expiry }}" required>
+                            </div>
+
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" type="checkbox" name="init_db_now" id="initDbNow" checked>
+                                <label class="form-check-label small" for="initDbNow">
+                                    تهيئة جداول الوكالة وحساب الـ PM تلقائياً عند الإنشاء
+                                </label>
+                            </div>
+
+                            <button type="submit" class="btn btn-gold w-100 fw-bold py-2">
+                                🔐 تشفير الرابط (AES-256) وتفعيل الوكالة
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 2. وحدة بث التحديثات التلقائية (OTA Update Broadcaster) -->
+                <div class="card">
+                    <div class="card-header py-3">
+                        <span class="fw-bold gold-text">🚀 2. نشر تحديث برنامج جديد (OTA Broadcast)</span>
+                    </div>
+                    <div class="card-body p-4">
+                        <form method="POST" action="{{ url_for('provider_publish_ota') }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">رقم الإصدار الجديد (مثال: 1.1.0)</label>
+                                <input type="text" name="version" class="form-control form-control-sm" dir="ltr" placeholder="1.1.0" required>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">رابط تنزيل الحزمة المباشر (exe أو zip)</label>
+                                <input type="url" name="download_url" class="form-control form-control-sm" dir="ltr" placeholder="https://example.com/releases/LexTerm_1.1.0.exe" required>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label small fw-bold">ملاحظات الإصدار والتحديثات (Changelog)</label>
+                                <textarea name="release_notes" rows="3" class="form-control form-control-sm" placeholder="- تحسين محرك المحاذاة&#10;- تسريع التصدير"></textarea>
+                            </div>
+
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" type="checkbox" name="is_mandatory" id="isMandatoryCheck">
+                                <label class="form-check-label small text-warning fw-bold" for="isMandatoryCheck">
+                                    ⚠️ تحديث إلزامي (يمنع استخدام النسخة القديمة حتى التحديث)
+                                </label>
+                            </div>
+
+                            <button type="submit" class="btn btn-outline-warning w-100 fw-bold">📢 بث التحديث لجميع الوكالات</button>
+                        </form>
+
+                        {% if releases %}
+                        <hr class="border-secondary my-3">
+                        <div class="small fw-bold mb-2">سجل الإصدارات المنشورة:</div>
+                        <div class="d-flex flex-column gap-2" style="max-height: 220px; overflow-y: auto;">
+                            {% for rel in releases %}
+                            <div class="p-2 rounded border border-secondary d-flex justify-content-between align-items-start gap-2">
+                                <div class="small">
+                                    <strong class="gold-text" dir="ltr">v{{ rel.version }}</strong>
+                                    {% if rel.is_mandatory %}<span class="badge bg-danger ms-1">إلزامي</span>{% endif %}
+                                    <div class="text-muted text-truncate" style="max-width: 220px;" dir="ltr">{{ rel.download_url }}</div>
+                                </div>
+                                <form method="POST" action="{{ url_for('provider_delete_ota', release_id=rel.id) }}" onsubmit="return confirm('حذف هذا الإصدار من السجل؟');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">×</button>
+                                </form>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- العمود الأيسر: جدول الوكالات النشطة ومؤشرات التتبع والخصوصية -->
+            <div class="col-lg-8">
+                <div class="card">
+                    <div class="card-header py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <span class="fw-bold gold-text">📊 لوحة الوكالات والتتبع السحابي (Telemetry Only)</span>
+                        <span class="badge bg-warning text-dark">إجمالي الوكالات: {{ agencies|length }}</span>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-dark-custom align-middle mb-0">
+                                <thead class="thead-gold">
+                                    <tr>
+                                        <th>الوكالة / مدير المشروع</th>
+                                        <th class="text-center">الحالة والاشتراك</th>
+                                        <th class="text-center">الإصدار وآخر نشاط</th>
+                                        <th class="text-center">مؤشرات الاستخدام (أعداد فقط)</th>
+                                        <th class="text-center">إجراءات سريعة</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for ag in agencies %}
+                                    <tr>
+                                        <td>
+                                            {% if ag.is_onboarded and ag.agency_name %}
+                                                <div class="fw-bold gold-text">🏛️ {{ ag.agency_name }}</div>
+                                                <div class="small text-light">👤 {{ ag.pm_full_name }}</div>
+                                            {% else %}
+                                                <div class="badge bg-secondary mb-1">⏳ بانتظار التفعيل الأول (Pending Onboarding)</div>
+                                            {% endif %}
+                                            <div class="small text-muted" dir="ltr">@{{ ag.pm_username }}</div>
+                                        </td>
+
+                                        <td class="text-center">
+                                            {% if ag.status == 'active' %}
+                                                <span class="badge bg-success px-2 py-1">نشط (Active)</span>
+                                            {% elif ag.status == 'suspended' %}
+                                                <span class="badge bg-danger px-2 py-1">موقوف (Suspended)</span>
+                                            {% else %}
+                                                <span class="badge bg-secondary px-2 py-1">منتهي (Expired)</span>
+                                            {% endif %}
+                                            <div class="small text-muted mt-1" dir="ltr">ينتهي: {{ ag.subscription_expiry.strftime('%Y-%m-%d') }}</div>
+                                        </td>
+
+                                        <td class="text-center">
+                                            <span class="badge bg-dark border border-secondary text-info" dir="ltr">{{ ag.client_version }}</span>
+                                            <div class="small text-muted mt-1" dir="ltr">
+                                                {{ ag.last_active_at.strftime('%Y-%m-%d %H:%M') if ag.last_active_at else 'لم يسجل دخول' }}
+                                            </div>
+                                        </td>
+
+                                        <td class="text-center">
+                                            <div class="small">👥 المستخدمون: <strong class="gold-text">{{ ag.users_count }}</strong></div>
+                                            <div class="small">📁 المشاريع: <strong class="text-info">{{ ag.projects_count }}</strong></div>
+                                            <div class="small text-muted">🗄️ السجلات: {{ ag.rows_used }}</div>
+                                        </td>
+
+                                        <td class="text-center">
+                                            <div class="d-flex flex-wrap justify-content-center gap-1">
+                                                <form method="POST" action="{{ url_for('provider_toggle_agency_status', tenant_id=ag.id) }}">
+                                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                    <button type="submit" class="btn btn-sm {{ 'btn-outline-warning' if ag.status == 'active' else 'btn-outline-success' }}">
+                                                        {{ '⏸️ تعليق' if ag.status == 'active' else '▶️ تفعيل' }}
+                                                    </button>
+                                                </form>
+
+                                                <form method="POST" action="{{ url_for('provider_extend_agency', tenant_id=ag.id) }}">
+                                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                    <input type="hidden" name="add_days" value="30">
+                                                    <button type="submit" class="btn btn-sm btn-outline-info">+30 يوم</button>
+                                                </form>
+
+                                                <button type="button" class="btn btn-sm btn-outline-light"
+                                                    onclick="openAgencyActionModal('resetPwModal', '{{ ag.id }}', '{{ ag.pm_username }}')">
+                                                    🔑 كلمة مرور
+                                                </button>
+
+                                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                    onclick="openAgencyActionModal('updateDbModal', '{{ ag.id }}', '{{ ag.agency_name or ag.pm_username }}')">
+                                                    🗄️ قاعدة DB
+                                                </button>
+
+                                                <form method="POST" action="{{ url_for('provider_delete_agency', tenant_id=ag.id) }}" onsubmit="return confirm('تأكيد إزالة الوكالة من سجل المزود؟');">
+                                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger">🗑️</button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% else %}
+                                    <tr>
+                                        <td colspan="5" class="text-center py-5 text-muted">
+                                            لا توجد وكالات مسجلة حتى الآن. استخدم النموذج في العمود الأيمن لإنشاء أول وكالة.
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Modal: تغيير بيانات حساب المزود -->
+    <div class="modal fade" id="providerCredsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content bg-dark text-light border-warning">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title gold-text fw-bold">🔐 تأمين وتعديل حساب المزود</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST" action="{{ url_for('provider_change_credentials') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">اسم المستخدم الجديد للمزود</label>
+                            <input type="text" name="new_username" class="form-control" dir="ltr" value="{{ provider_username }}" required minlength="3">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">كلمة المرور الحالية (للتحقق)</label>
+                            <input type="password" name="current_password" class="form-control" required>
+                        </div>
+                        <hr class="border-secondary">
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">كلمة المرور الجديدة (8 أحرف على الأقل)</label>
+                            <input type="password" name="new_password" class="form-control" minlength="8" placeholder="اتركه فارغاً للإبقاء على الحالية">
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold">تأكيد كلمة المرور الجديدة</label>
+                            <input type="password" name="confirm_password" class="form-control" minlength="8">
+                        </div>
+                    </div>
+                    <div class="modal-footer border-secondary">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                        <button type="submit" class="btn btn-gold fw-bold">حفظ التغييرات</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: تحديث رابط قاعدة بيانات المزود الرئيسية -->
+    <div class="modal fade" id="masterDbConfigModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content bg-dark text-light border-info">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title text-info fw-bold">🗄️ إعدادات قاعدة بيانات المزود (Master DB)</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST" action="{{ url_for('provider_setup_master') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="modal-body">
+                        <div class="small text-muted mb-3">
+                            المسار النشط لملف التهيئة المشفر: <code dir="ltr">{{ bootstrap_path or 'Not set' }}</code>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">تحديث رابط Master DB (اختياري)</label>
+                            <input type="text" name="master_db_url" class="form-control" dir="ltr" placeholder="postgresql://user:pass@ep-xxxx.aws.neon.tech/masterdb?sslmode=require" required>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-secondary">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">إغلاق</button>
+                        <button type="submit" class="btn btn-info fw-bold">تحديث وحفظ الإعدادات</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: إعادة تعيين كلمة مرور PM للوكالة -->
+    <div class="modal fade" id="resetPwModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content bg-dark text-light border-warning">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title gold-text fw-bold">🔑 إعادة تعيين كلمة مرور: <span id="resetPwTitle"></span></h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST" id="resetPwForm" action="">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="modal-body">
+                        <label class="form-label small fw-bold">كلمة المرور المؤقتة الجديدة (8 أحرف على الأقل)</label>
+                        <input type="text" name="new_password" class="form-control" dir="ltr" minlength="8" required>
+                    </div>
+                    <div class="modal-footer border-secondary">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                        <button type="submit" class="btn btn-gold fw-bold">تعيين كلمة المرور</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: تحديث رابط DB الخاص بوكالة -->
+    <div class="modal fade" id="updateDbModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content bg-dark text-light border-info">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title text-info fw-bold">🗄️ تحديث قاعدة بيانات: <span id="updateDbTitle"></span></h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="POST" id="updateDbForm" action="">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label small fw-bold">رابط قاعدة البيانات الجديد (Tenant DB URI)</label>
+                            <input type="text" name="tenant_db_uri" class="form-control" dir="ltr" required>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="init_db_now" id="updateInitNow" checked>
+                            <label class="form-check-label small" for="updateInitNow">فحص وتهيئة الجداول في القاعدة الجديدة</label>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-secondary">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">إلغاء</button>
+                        <button type="submit" class="btn btn-info fw-bold">تشفير وتحديث الرابط</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // تبديل الوضع النهاري / الليلي
+        (function () {
+            const root = document.getElementById('htmlRoot');
+            const btn = document.getElementById('themeToggleBtn');
+            const saved = localStorage.getItem('provider_theme') || 'dark';
+            applyTheme(saved);
+
+            function applyTheme(mode) {
+                root.setAttribute('data-bs-theme', mode);
+                if (btn) btn.textContent = mode === 'dark' ? '☀️ الوضع النهاري' : '🌙 الوضع الليلي';
+                localStorage.setItem('provider_theme', mode);
+            }
+
+            if (btn) {
+                btn.addEventListener('click', () => {
+                    applyTheme(root.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark');
+                });
+            }
+        })();
+
+        // زر فحص وتهيئة قاعدة بيانات الوكالة قبل الحفظ
+        const testBtn = document.getElementById('testTenantDbBtn');
+        if (testBtn) {
+            testBtn.addEventListener('click', async function () {
+                const uriInput = document.getElementById('tenantDbUriInput');
+                const resSpan = document.getElementById('testTenantDbResult');
+                const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+                const rawUri = (uriInput ? uriInput.value : '').trim();
+                if (!rawUri) {
+                    resSpan.className = 'small text-warning';
+                    resSpan.textContent = 'أدخل الرابط أولاً.';
+                    return;
+                }
+                testBtn.disabled = true;
+                resSpan.className = 'small text-info';
+                resSpan.textContent = '⏳ جاري الاختبار والتهيئة...';
+                try {
+                    const resp = await fetch('/provider/test-tenant-db', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken,
+                        },
+                        body: JSON.stringify({ tenant_db_uri: rawUri, init_tables: true }),
+                    });
+                    const data = await resp.json();
+                    if (resp.ok && data.ok) {
+                        resSpan.className = 'small text-success fw-bold';
+                        resSpan.textContent = data.message;
+                    } else {
+                        resSpan.className = 'small text-danger';
+                        resSpan.textContent = data.error || 'فشل الاتصال.';
+                    }
+                } catch (err) {
+                    resSpan.className = 'small text-danger';
+                    resSpan.textContent = 'خطأ في الشبكة المحلية.';
+                } finally {
+                    testBtn.disabled = false;
+                }
+            });
+        }
+
+        function openAgencyActionModal(modalId, tenantId, label) {
+            if (modalId === 'resetPwModal') {
+                document.getElementById('resetPwTitle').textContent = label;
+                document.getElementById('resetPwForm').action = '/provider/agency/' + tenantId + '/reset-password';
+            } else if (modalId === 'updateDbModal') {
+                document.getElementById('updateDbTitle').textContent = label;
+                document.getElementById('updateDbForm').action = '/provider/agency/' + tenantId + '/update-db';
+            }
+            bootstrap.Modal.getOrCreateInstance(document.getElementById(modalId)).show();
+        }
+    </script>
+</body>
+</html>

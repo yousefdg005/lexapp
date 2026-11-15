@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: lexterm-provider
+    runtime: docker
+    plan: free
+    dockerfilePath: ./provider_admin/Dockerfile
+    dockerContext: ./provider_admin
+    healthCheckPath: /healthz
+    envVars:
+      - key: PROVIDER_SECRET_KEY
+        generateValue: true
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: LEXTERM_BOOTSTRAP_JSON
+        sync: false
+
+  - type: web
+    name: lexterm-agency
+    runtime: docker
+    plan: free
+    dockerfilePath: ./lexterm-unified/Dockerfile
+    dockerContext: ./lexterm-unified
+    healthCheckPath: /healthz
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: LEXTERM_BOOTSTRAP_JSON
+        sync: false

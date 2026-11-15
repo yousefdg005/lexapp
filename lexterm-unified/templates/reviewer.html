@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+    <div>
+        <h2 class="fw-bold gold-text mb-1" style="font-family: 'Amiri', serif;">🔍 شاشة المراجع اللغوي (Reviewer Queue)</h2>
+        <p class="text-gray mb-0">مراجعة المصطلحات المرسلة من المترجمين مع إمكانية تعديل كافة الأعمدة والتعريف ثم الاعتماد أو الحذف</p>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <input type="search" id="reviewerSearchInput" class="form-control form-control-sm" style="min-width: 220px;" placeholder="🔍 ابحث في المصطلحات المعلقة...">
+        <form method="GET" action="{{ url_for('reviewer_dashboard') }}" class="d-flex gap-2">
+            <select name="task_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">-- عرض مصطلحات جميع المهام ({{ pending_terms|length }}) --</option>
+                {% for t in tasks %}
+                <option value="{{ t.id }}" {% if selected_task_id == t.id %}selected{% endif %}>
+                    مهمة #{{ t.id }}: {{ t.title }}
+                </option>
+                {% endfor %}
+            </select>
+        </form>
+    </div>
+</div>
+
+<!-- أزرار الاعتماد أو الحذف الجماعي (تحفظ التعديلات المكتوبة في البطاقات المحددة تلقائياً) -->
+<form action="{{ url_for('reviewer_bulk_action') }}" method="POST" id="reviewerBulkForm" class="mb-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if selected_task_id %}
+    <input type="hidden" name="selected_task_id" value="{{ selected_task_id }}">
+    {% endif %}
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 p-3 rounded dark-panel">
+        <div class="d-flex gap-2 flex-wrap">
+            <button type="submit" name="action" value="approve" class="btn btn-success fw-bold px-3" onclick="return confirm('حفظ التعديلات واعتماد جميع المصطلحات المحددة وترحيلها إلى القاموس المحفوظ؟');">
+                ✅ حفظ التعديلات واعتماد المحدد في القاموس
+            </button>
+            <button type="submit" name="action" value="delete" class="btn btn-danger fw-bold px-3" onclick="return confirm('حذف جميع المصطلحات المحددة نهائياً؟');">
+                🗑️ حذف المحدد
+            </button>
+        </div>
+        <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="selectAllPending" style="transform: scale(1.2); cursor: pointer;">
+            <label class="form-check-label gold-text fw-bold ms-1" for="selectAllPending">تحديد كل المصطلحات الظاهرة ({{ pending_terms|length }})</label>
+        </div>
+    </div>
+</form>
+
+<div class="d-flex flex-column gap-3 mb-5" id="pendingCardsContainer">
+    {% for term in pending_terms %}
+    <div class="card p-3 pending-card" data-term-id="{{ term.id }}">
+        <form method="POST" action="{{ url_for('reviewer_update_and_approve', term_id=term.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if selected_task_id %}
+            <input type="hidden" name="selected_task_id" value="{{ selected_task_id }}">
+            {% endif %}
+            <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom border-secondary flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <input class="form-check-input pending-cb" type="checkbox" name="term_ids" value="{{ term.id }}" form="reviewerBulkForm" style="transform: scale(1.25); cursor: pointer;">
+                    <span class="gold-text fw-bold">#{{ loop.index }} (ID: {{ term.id }})</span>
+                    {% if term.task %}
+                    <span class="badge bg-dark border border-warning text-warning">📌 المهمة: {{ term.task.title }}</span>
+                    {% endif %}
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="submit" name="decision" value="save" class="btn btn-sm btn-outline-warning fw-bold">💾 حفظ التعديل فقط</button>
+                    <button type="submit" name="decision" value="approve" class="btn btn-sm btn-success fw-bold px-3">✅ حفظ التعديل واعتماد للقاموس</button>
+                    <button type="submit" name="decision" value="delete" class="btn btn-sm btn-danger fw-bold px-3" onclick="return confirm('تأكيد حذف هذا المصطلح؟');">🗑️ حذف</button>
+                </div>
+            </div>
+
+            <div class="row g-2">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">المصطلح الإنجليزي (EN)</label>
+                    <input type="text" name="en" class="form-control form-control-sm field-en" dir="ltr" value="{{ term.en }}" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">المقابل العربي (AR)</label>
+                    <input type="text" name="ar" class="form-control form-control-sm field-ar" dir="rtl" value="{{ term.ar or '' }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">المجال (Subject Field)</label>
+                    <input type="text" name="subject_field" class="form-control form-control-sm field-subj" value="{{ term.subject_field or '' }}">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">التعريف والشرح القانوني (Definition)</label>
+                    <textarea name="definition" class="form-control form-control-sm field-def" rows="2">{{ term.definition or '' }}</textarea>
+                </div>
+            </div>
+
+            <div class="row g-2 mt-1">
+                <div class="col-md-6">
+                    <label class="form-label small text-gray">النص المصدر الإنجليزي (Source Text EN)</label>
+                    <textarea name="source_text_en" class="form-control form-control-sm field-src-en" dir="ltr" rows="2">{{ term.source_text_en or '' }}</textarea>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small text-gray">النص المصدر العربي (Source Text AR)</label>
+                    <textarea name="source_text_ar" class="form-control form-control-sm field-src-ar" dir="rtl" rows="2">{{ term.source_text_ar or '' }}</textarea>
+                </div>
+            </div>
+        </form>
+    </div>
+    {% else %}
+    <div class="card p-5 text-center">
+        <h4 class="gold-text mb-2">🎉 لا توجد مصطلحات معلقة بانتظار المراجعة</h4>
+        <p class="text-gray mb-0">تم تدقيق كافة المصطلحات المرسلة من المترجمين.</p>
+    </div>
+    {% endfor %}
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const selectAll = document.getElementById('selectAllPending');
+    const searchInput = document.getElementById('reviewerSearchInput');
+    const bulkForm = document.getElementById('reviewerBulkForm');
+
+    // تحديد البطاقات الظاهرة فقط
+    if (selectAll) {
+        selectAll.addEventListener('change', function() {
+            document.querySelectorAll('.pending-card').forEach(card => {
+                const cb = card.querySelector('.pending-cb');
+                if (!cb) return;
+                if (card.style.display === 'none') {
+                    cb.checked = false;
+                } else {
+                    cb.checked = selectAll.checked;
+                }
+            });
+        });
+    }
+
+    // بحث فوري في بطاقات المراجع
+    if (searchInput) {
+        searchInput.addEventListener('input', function() {
+            const q = searchInput.value.trim().toLowerCase();
+            document.querySelectorAll('.pending-card').forEach(card => {
+                const en = (card.querySelector('.field-en')?.value || '').toLowerCase();
+                const ar = (card.querySelector('.field-ar')?.value || '').toLowerCase();
+                const def = (card.querySelector('.field-def')?.value || '').toLowerCase();
+                const subj = (card.querySelector('.field-subj')?.value || '').toLowerCase();
+                if (!q || en.includes(q) || ar.includes(q) || def.includes(q) || subj.includes(q)) {
+                    card.style.display = '';
+                } else {
+                    card.style.display = 'none';
+                    const cb = card.querySelector('.pending-cb');
+                    if (cb) cb.checked = false;
+                }
+            });
+        });
+    }
+
+    // نقل التعديلات المكتوبة داخل الحقول المحددة إلى نموذج الاعتماد الجماعي قبل الإرسال
+    if (bulkForm) {
+        bulkForm.addEventListener('submit', function() {
+            bulkForm.querySelectorAll('.bulk-synced-field').forEach(el => el.remove());
+            document.querySelectorAll('.pending-card').forEach(card => {
+                const cb = card.querySelector('.pending-cb');
+                if (!cb || !cb.checked) return;
+                const tid = card.getAttribute('data-term-id');
+                const fields = [
+                    ['en_' + tid, card.querySelector('.field-en')?.value || ''],
+                    ['ar_' + tid, card.querySelector('.field-ar')?.value || ''],
+                    ['subject_field_' + tid, card.querySelector('.field-subj')?.value || ''],
+                    ['definition_' + tid, card.querySelector('.field-def')?.value || ''],
+                    ['source_text_en_' + tid, card.querySelector('.field-src-en')?.value || ''],
+                    ['source_text_ar_' + tid, card.querySelector('.field-src-ar')?.value || '']
+                ];
+                fields.forEach(([name, val]) => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.className = 'bulk-synced-field';
+                    input.name = name;
+                    input.value = val;
+                    bulkForm.appendChild(input);
+                });
+            });
+        });
+    }
+});
+</script>
+{% endblock %}

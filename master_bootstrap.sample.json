@@ -1,0 +1,6 @@
+{
+  "schema": "lexterm-saas-bootstrap-v1",
+  "note": "This is a sample template. Your real master_bootstrap.json is generated automatically with your unique AES-256 key when you initialize your Neon database via ProviderAdmin.exe",
+  "master_db_url": "postgresql://neondb_owner:your_password@ep-sample.us-east-2.aws.neon.tech/neondb?sslmode=require",
+  "aes_key_b64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+}

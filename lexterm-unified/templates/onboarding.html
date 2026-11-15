@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row justify-content-center align-items-center my-4">
+    <div class="col-lg-7 col-md-9">
+        <div class="card shadow-lg border-warning" style="border-width: 1.5px !important;">
+            <div class="card-header py-4 px-4 d-flex justify-content-between align-items-center">
+                <div>
+                    <h4 class="mb-1 gold-text fw-bold">✨ أهلاً وسهلاً بك في منظومة LexTerm</h4>
+                    <div class="small text-muted">Welcome to LexTerm Enterprise — إعداد حساب المنظمة لأول مرة</div>
+                </div>
+                <span class="badge bg-warning text-dark px-3 py-2 fw-bold">الخطوة الأولى</span>
+            </div>
+            <div class="card-body p-4 p-md-5">
+                <div class="alert alert-info border-info bg-opacity-10 mb-4">
+                    <div class="fw-bold mb-1">👋 مرحباً بك يا مدير المشروع (<span dir="ltr">{{ tenant.pm_username }}</span>)</div>
+                    <p class="mb-0 small">
+                        يسعدنا انضمامكم إلى منصة <strong>LexTerm</strong> الموحدة لإدارة المصطلحات والمحاذاة القانونية.
+                        يرجى استكمال بيانات وكالتكم/مؤسستكم أدناه لتخصيص مساحة العمل وتأمين الحساب قبل البدء.
+                    </p>
+                </div>
+
+                <form method="POST" action="{{ url_for('onboarding') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">
+                            🏛️ اسم الوكالة / مكتب الترجمة / المنظمة <span class="text-danger">*</span>
+                            <span class="text-muted small fw-normal ms-1">(Agency / Organization Name)</span>
+                        </label>
+                        <input
+                            type="text"
+                            name="agency_name"
+                            class="form-control form-control-lg"
+                            placeholder="مثال: دار القانون للترجمة المعتمدة | LexBridge Agency"
+                            value="{{ request.form.get('agency_name', '') }}"
+                            required
+                        >
+                        <div class="form-text text-muted">سيظهر هذا الاسم في الترويسة العليا للبرنامج لجميع أعضاء فريقك.</div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">
+                            👤 الاسم الكامل لمدير المشروع <span class="text-danger">*</span>
+                            <span class="text-muted small fw-normal ms-1">(Project Manager Full Name)</span>
+                        </label>
+                        <input
+                            type="text"
+                            name="pm_full_name"
+                            class="form-control form-control-lg"
+                            placeholder="مثال: أ. طارق المنصور"
+                            value="{{ request.form.get('pm_full_name', '') }}"
+                            required
+                        >
+                    </div>
+
+                    <hr class="border-secondary my-4">
+
+                    <div class="mb-3">
+                        <div class="fw-bold gold-text mb-1">🔐 تحديث كلمة المرور المؤقتة (اختياري وموصى به)</div>
+                        <p class="small text-muted mb-3">
+                            يمكنك تغيير كلمة المرور المؤقتة التي استلمتها من مزود الخدمة بكلمة مرور خاصة بك (8 أحرف على الأقل)، أو ترك الحقلين فارغين للاحتفاظ بالحالية.
+                        </p>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">كلمة المرور الجديدة (New Password)</label>
+                                <input type="password" name="new_password" class="form-control" minlength="8" autocomplete="new-password" placeholder="••••••••">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-bold">تأكيد كلمة المرور الجديدة (Confirm Password)</label>
+                                <input type="password" name="confirm_password" class="form-control" minlength="8" autocomplete="new-password" placeholder="••••••••">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-grid mt-4">
+                        <button type="submit" class="btn btn-gold btn-lg py-3 fw-bold">
+                            🚀 حفظ البيانات والانتقال إلى لوحة التحكم
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

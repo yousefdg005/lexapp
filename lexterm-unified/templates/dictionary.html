@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+        <h2 class="fw-bold gold-text mb-0" style="font-family: 'Amiri', serif;">📖 LexTerm — القاموس القانوني المعتمد</h2>
+        <span class="badge bg-warning text-dark px-3 py-2 rounded-pill fw-bold">
+            المعروض: <span id="dictionaryVisibleCount">{{ terms|length }}</span> / {{ terms|length }} مصطلح
+        </span>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        {% if current_user.role in ('pm', 'editor', 'reviewer') %}
+        <a href="{{ url_for('export_excel') }}" class="btn btn-custom px-3">📥 سحب القاموس Excel (.xlsx)</a>
+        <a href="{{ url_for('export_csv') }}" class="btn btn-outline-warning fw-bold">📄 CSV</a>
+        <a href="{{ url_for('export_tbx') }}" class="btn btn-outline-info fw-bold">📦 TBX</a>
+        {% endif %}
+        <select id="subjectFilter" class="form-select" style="width: auto; min-width: 170px;">
+            <option value="">جميع المجالات ({{ subject_fields|length }})</option>
+            {% for sf in subject_fields %}
+            <option value="{{ sf }}">{{ sf }}</option>
+            {% endfor %}
+        </select>
+        <div class="search-box">
+            <input type="search" id="searchInput" class="gold-input" style="min-width: 250px;" placeholder="🔍 ابحث في الإنجليزي أو العربي أو التعريف...">
+        </div>
+    </div>
+</div>
+
+<div class="table-responsive dark-panel shadow-lg rounded-3 mb-5">
+    <table class="table table-dark-custom align-middle mb-0" id="dictionaryTable">
+        <thead class="thead-gold">
+            <tr>
+                <th style="width: 5%; text-align: center;">#</th>
+                <th style="width: 15%;">المصطلح الإنجليزي (EN)</th>
+                <th style="width: 15%;">المقابل العربي (AR)</th>
+                <th style="width: 12%;">المجال (Subject Field)</th>
+                <th style="width: 19%;">الشرح والتعريف (Definition)</th>
+                <th style="width: 17%;">النص المصدر EN</th>
+                <th style="width: 17%;">النص المصدر AR</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for term in terms %}
+            <tr class="term-row" data-subject="{{ term.subject_field or '' }}">
+                <td class="gold-text fw-bold text-center">{{ loop.index }}</td>
+                <td class="gold-text fw-bold en-term" dir="ltr" style="text-align: left;">{{ term.en }}</td>
+                <td class="text-light fw-bold ar-term">{{ term.ar or '-' }}</td>
+                <td class="text-info fw-bold">{{ term.subject_field or '-' }}</td>
+                <td class="text-gray def-term">{{ term.definition or '-' }}</td>
+                <td class="text-muted small" dir="ltr" style="text-align: left;">{{ term.source_text_en or '-' }}</td>
+                <td class="text-muted small" dir="rtl">{{ term.source_text_ar or '-' }}</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="7" class="text-center py-5 text-gray">لا توجد مصطلحات معتمدة في القاموس حتى الآن.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

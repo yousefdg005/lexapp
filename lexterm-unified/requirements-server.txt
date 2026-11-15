@@ -1,0 +1,14 @@
+Flask>=3.0.0
+Flask-SQLAlchemy>=3.1.0
+Flask-Login>=0.6.3
+Flask-Bcrypt>=1.0.1
+Flask-WTF>=1.2.1
+psycopg2-binary>=2.9.9
+requests>=2.31.0
+python-dotenv>=1.0.0
+gunicorn>=21.2.0
+openpyxl>=3.1.2
+python-docx>=1.1.0
+defusedxml>=0.7.1
+pillow>=10.0.0
+cryptography>=42.0.0

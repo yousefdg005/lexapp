@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LexTerm — المنظومة الموحدة للمصطلحات والمحاذاة</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo_icon.png') }}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark mb-4">
+        <div class="container-fluid px-4">
+            <a class="navbar-brand d-flex align-items-center gap-2" href="/">
+                <img src="{{ url_for('static', filename='img/logo.jpg') }}" alt="LexTerm" class="brand-logo">
+                <span class="brand-word"><span class="lex">Lex</span><span class="term">Term</span></span>
+                {% if agency_name %}
+                    <span class="badge bg-warning text-dark fw-bold px-2 py-1 ms-2" style="font-size: 0.78rem;">🏛️ {{ agency_name }}</span>
+                {% endif %}
+                <span class="badge bg-dark border border-secondary text-muted px-2 py-1" style="font-size: 0.72rem;" dir="ltr">v{{ current_app_version }}</span>
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="mainNav">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0 gap-2">
+                    {% if current_user.is_authenticated %}
+                        {% if current_user.role == 'pm' %}
+                            <li class="nav-item"><a class="nav-link {% if request.endpoint == 'pm_dashboard' %}active{% endif %}" href="{{ url_for('pm_dashboard') }}">📊 لوحة مدير المشروع</a></li>
+                            <li class="nav-item"><a class="nav-link {% if request.endpoint == 'dictionary' %}active{% endif %}" href="{{ url_for('dictionary') }}">📖 القاموس العام</a></li>
+                            <li class="nav-item"><a class="nav-link text-warning fw-bold" href="{{ url_for('export_excel') }}">📥 سحب القاموس Excel</a></li>
+                        {% elif current_user.role == 'translator' %}
+                            <li class="nav-item"><a class="nav-link {% if request.endpoint == 'translator_workspace' %}active{% endif %}" href="{{ url_for('translator_workspace') }}">🧩 استوديو المحاذاة والمهام</a></li>
+                            <li class="nav-item"><a class="nav-link {% if request.endpoint == 'dictionary' %}active{% endif %}" href="{{ url_for('dictionary') }}">📖 تصفح القاموس</a></li>
+                        {% elif current_user.role == 'reviewer' %}
+                            <li class="nav-item"><a class="nav-link {% if request.endpoint == 'reviewer_dashboard' %}active{% endif %}" href="{{ url_for('reviewer_dashboard') }}">🔍 مراجعة واعتماد المصطلحات</a></li>
+                            <li class="nav-item"><a class="nav-link {% if request.endpoint == 'dictionary' %}active{% endif %}" href="{{ url_for('dictionary') }}">📖 تصفح القاموس</a></li>
+                        {% elif current_user.role == 'editor' %}
+                            <li class="nav-item"><a class="nav-link {% if request.endpoint == 'editor_dashboard' %}active{% endif %}" href="{{ url_for('editor_dashboard') }}">✏️ إدارة وتحرير القاموس المحفوظ</a></li>
+                            <li class="nav-item"><a class="nav-link {% if request.endpoint == 'dictionary' %}active{% endif %}" href="{{ url_for('dictionary') }}">📖 عرض القاموس</a></li>
+                        {% endif %}
+                    {% endif %}
+                </ul>
+                <ul class="navbar-nav ms-auto align-items-center gap-3">
+                    {% if current_user.is_authenticated %}
+                        <li class="nav-item">
+                            <span class="role-badge">
+                                👤 {{ current_user.username }} |
+                                {% if current_user.role == 'pm' %}مدير المشروع (Project Manager)
+                                {% elif current_user.role == 'translator' %}مترجم (Translator)
+                                {% elif current_user.role == 'reviewer' %}مراجع (Reviewer)
+                                {% elif current_user.role == 'editor' %}محرر القاموس (Editor)
+                                {% else %}{{ current_user.role }}{% endif %}
+                            </span>
+                        </li>
+                        <li class="nav-item"><a class="nav-link {% if request.endpoint == 'change_password' %}active{% endif %}" href="{{ url_for('change_password') }}">🔑 كلمة المرور</a></li>
+                        <li class="nav-item">
+                            <form method="POST" action="{{ url_for('logout') }}" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger fw-bold px-3">تسجيل الخروج</button>
+                            </form>
+                        </li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid px-4 mb-4">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </div>
+
+    <footer class="site-footer">
+        <div>جميع الحقوق محفوظة © <span class="gold-text fw-bold">LexTerm</span> <span class="text-muted small" dir="ltr">v{{ current_app_version }}</span> — المنظومة الموحدة لمحاذاة النصوص القانونية وإدارة المصطلحات</div>
+    </footer>
+
+    <!-- نافذة التحديث التلقائي (OTA Auto-Updater Modal) -->
+    <div class="modal fade" id="otaUpdateModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content bg-dark text-light border-warning">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title gold-text fw-bold">🔄 يتوفر تحديث جديد لـ LexTerm</h5>
+                    <button type="button" class="btn-close btn-close-white" id="otaCloseIconBtn" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="otaMandatoryAlert" class="alert alert-danger d-none fw-bold small mb-3">
+                        ⚠️ هذا التحديث إلزامي لمتابعة استخدام البرنامج وضمان التوافق مع الخادم السحابي.
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-3 p-2 rounded border border-secondary bg-black bg-opacity-25">
+                        <div>
+                            <div class="small text-muted">الإصدار الحالي</div>
+                            <strong dir="ltr" id="otaCurrentVer">v{{ current_app_version }}</strong>
+                        </div>
+                        <div class="fs-5 gold-text">⬅️</div>
+                        <div class="text-end">
+                            <div class="small text-warning">الإصدار الجديد</div>
+                            <strong class="text-warning" dir="ltr" id="otaLatestVer">v-</strong>
+                        </div>
+                    </div>
+                    <div class="mb-2 small fw-bold text-light">📝 ملاحظات الإصدار (Release Notes):</div>
+                    <pre id="otaReleaseNotes" class="p-3 rounded border border-secondary bg-black bg-opacity-50 text-light small mb-3" style="white-space: pre-wrap; max-height: 200px; overflow-y: auto;"></pre>
+                    <div id="otaStatusMsg" class="small d-none alert mb-0"></div>
+                </div>
+                <div class="modal-footer border-secondary justify-content-between">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="otaLaterBtn" data-bs-dismiss="modal">تذكيري لاحقاً</button>
+                    <div class="d-flex gap-2">
+                        <a id="otaDirectLink" href="#" target="_blank" class="btn btn-outline-info btn-sm d-none">تنزيل يدوي</a>
+                        <button type="button" class="btn btn-gold fw-bold px-4" id="otaUpdateNowBtn">⬇️ التحديث الآن (Update Now)</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+    <script>
+        (function () {
+            let otaModalInstance = null;
+            let otaLatestData = null;
+
+            async function checkOtaUpdates() {
+                try {
+                    const res = await fetch('/api/ota-check', { cache: 'no-store' });
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    if (!data.update_available) return;
+
+                    // تجنب تكرار الإزعاج للتحديثات الاختيارية في نفس الجلسة
+                    if (!data.is_mandatory && sessionStorage.getItem('ota_dismissed_' + data.latest_version)) {
+                        return;
+                    }
+
+                    otaLatestData = data;
+                    const modalEl = document.getElementById('otaUpdateModal');
+                    if (!modalEl) return;
+
+                    document.getElementById('otaCurrentVer').textContent = 'v' + (data.current_version || '1.0.0');
+                    document.getElementById('otaLatestVer').textContent = 'v' + (data.latest_version || '');
+                    document.getElementById('otaReleaseNotes').textContent = data.release_notes || 'تحسينات في الأداء والاستقرار.';
+                    const directLink = document.getElementById('otaDirectLink');
+                    const updateNowBtn = document.getElementById('otaUpdateNowBtn');
+                    const isAndroidShell = (navigator.userAgent || '').indexOf('LexTermAndroid') !== -1;
+                    if (data.download_url) {
+                        directLink.href = data.download_url;
+                        directLink.classList.remove('d-none');
+                    }
+                    if (isAndroidShell && updateNowBtn) {
+                        updateNowBtn.classList.add('d-none');
+                        if (directLink && data.download_url) {
+                            directLink.className = 'btn btn-gold fw-bold px-4';
+                            directLink.textContent = '⬇️ تنزيل حزمة التحديث';
+                        }
+                    }
+
+                    const mandatoryAlert = document.getElementById('otaMandatoryAlert');
+                    const laterBtn = document.getElementById('otaLaterBtn');
+                    const closeBtn = document.getElementById('otaCloseIconBtn');
+
+                    if (data.is_mandatory) {
+                        mandatoryAlert.classList.remove('d-none');
+                        laterBtn.classList.add('d-none');
+                        closeBtn.classList.add('d-none');
+                        otaModalInstance = new bootstrap.Modal(modalEl, { backdrop: 'static', keyboard: false });
+                    } else {
+                        mandatoryAlert.classList.add('d-none');
+                        laterBtn.classList.remove('d-none');
+                        closeBtn.classList.remove('d-none');
+                        laterBtn.onclick = function () {
+                            sessionStorage.setItem('ota_dismissed_' + data.latest_version, '1');
+                        };
+                        otaModalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+                    }
+                    otaModalInstance.show();
+                } catch (e) {
+                    // تجاهل أخطاء الشبكة الصامتة عند الفحص التلقائي
+                }
+            }
+
+            document.addEventListener('DOMContentLoaded', function () {
+                const updateBtn = document.getElementById('otaUpdateNowBtn');
+                if (updateBtn) {
+                    updateBtn.addEventListener('click', async function () {
+                        const statusBox = document.getElementById('otaStatusMsg');
+                        updateBtn.disabled = true;
+                        updateBtn.textContent = '⏳ جاري تنزيل وتجهيز التحديث...';
+                        statusBox.className = 'small alert alert-info mb-0';
+                        statusBox.textContent = 'يرجى الانتظار وعدم إغلاق التطبيق...';
+                        statusBox.classList.remove('d-none');
+
+                        try {
+                            const res = await fetch('/api/ota-update', { method: 'POST' });
+                            const result = await res.json();
+                            if (!res.ok || result.error) {
+                                statusBox.className = 'small alert alert-danger mb-0';
+                                statusBox.textContent = result.error || 'تعذر تنزيل التحديث.';
+                                updateBtn.disabled = false;
+                                updateBtn.textContent = '⬇️ إعادة المحاولة';
+                            } else {
+                                statusBox.className = 'small alert alert-success mb-0';
+                                statusBox.textContent = result.message || 'تم تجهيز التحديث بنجاح!';
+                                updateBtn.textContent = '✅ تم التجهيز';
+                            }
+                        } catch (err) {
+                            statusBox.className = 'small alert alert-danger mb-0';
+                            statusBox.textContent = 'فشل الاتصال بخادم التحديثات.';
+                            updateBtn.disabled = false;
+                            updateBtn.textContent = '⬇️ التحديث الآن (Update Now)';
+                        }
+                    });
+                }
+                checkOtaUpdates();
+                setInterval(checkOtaUpdates, 5 * 60 * 1000);
+            });
+        })();
+    </script>
+</body>
+</html>

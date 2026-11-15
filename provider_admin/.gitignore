@@ -1,0 +1,9 @@
+dist/
+build/
+__pycache__/
+*.pyc
+*.spec
+*.exe
+*.db
+.env
+master_bootstrap.json

@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+    <div>
+        <h2 class="fw-bold gold-text mb-1" style="font-family: 'Amiri', serif;">✏️ لوحة محرر القاموس المحفوظ (Editor Dashboard)</h2>
+        <p class="text-gray mb-0">إدارة القاموس المعتمد، إضافة مصطلحات جديدة، وتعديل أو حذف المصطلحات المحفوظة</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <form method="POST" action="{{ url_for('deduplicate_dictionary') }}" onsubmit="return confirm('تصفية وحذف المصطلحات المكررة في القاموس؟');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-outline-warning fw-bold">🧹 تصفية التكرارات</button>
+        </form>
+        <a href="{{ url_for('export_excel') }}" class="btn btn-custom px-3">📥 تصدير القاموس Excel</a>
+        <a href="{{ url_for('export_tbx') }}" class="btn btn-outline-info fw-bold">📦 تصدير TBX</a>
+    </div>
+</div>
+
+<!-- 1. بطاقة إضافة مصطلح جديد مباشرة إلى القاموس المحفوظ -->
+<div class="card mb-4">
+    <div class="card-header py-3">➕ إضافة مصطلح جديد إلى القاموس المحفوظ</div>
+    <div class="card-body p-4">
+        <form method="POST" action="{{ url_for('editor_dashboard') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">المصطلح الإنجليزي (EN)</label>
+                    <input type="text" name="en" class="form-control" dir="ltr" placeholder="English Term" required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">المقابل العربي (AR)</label>
+                    <input type="text" name="ar" class="form-control" placeholder="المقابل العربي" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-bold">المجال القانوني</label>
+                    <input type="text" name="subject_field" class="form-control" placeholder="مثال: Contract Law">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">التعريف والشرح</label>
+                    <input type="text" name="definition" class="form-control" placeholder="الشرح القانوني للمصطلح">
+                </div>
+            </div>
+            <div class="row g-3 mt-1">
+                <div class="col-md-5">
+                    <textarea name="source_text_en" class="form-control form-control-sm" dir="ltr" rows="2" placeholder="النص المصدر الإنجليزي (اختياري)"></textarea>
+                </div>
+                <div class="col-md-5">
+                    <textarea name="source_text_ar" class="form-control form-control-sm" dir="rtl" rows="2" placeholder="النص المصدر العربي (اختياري)"></textarea>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="submit" class="btn btn-success w-100 fw-bold py-2">💾 إضافة للقاموس</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 2. جدول إدارة وتعديل وحذف القاموس المحفوظ -->
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+        <h4 class="gold-text mb-0">📚 القاموس المحفوظ ({{ approved_terms|length }} مصطلح)</h4>
+        <form method="POST" action="{{ url_for('editor_bulk_delete') }}" id="approvedBulkForm" onsubmit="return confirm('حذف المصطلحات المحددة من القاموس المحفوظ؟');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm btn-danger fw-bold">🗑️ حذف المحدد</button>
+        </form>
+    </div>
+    <div class="d-flex gap-2 flex-wrap" style="min-width: 340px;">
+        <select id="approvedSubjectFilter" class="form-select" style="max-width: 210px;">
+            <option value="">جميع المجالات ({{ subject_fields|length }})</option>
+            {% for sf in subject_fields %}
+            <option value="{{ sf }}">{{ sf }}</option>
+            {% endfor %}
+        </select>
+        <input type="search" id="approvedSearch" class="gold-input flex-grow-1" style="min-width: 240px;" placeholder="🔍 ابحث في المصطلح أو التعريف...">
+    </div>
+</div>
+
+<div class="table-responsive dark-panel rounded-3 mb-5">
+    <table class="table table-dark-custom align-middle mb-0" id="approvedTable">
+        <thead class="thead-gold">
+            <tr>
+                <th class="text-center" style="width: 4%;"><input type="checkbox" id="approvedSelectAll" title="تحديد الصفوف الظاهرة فقط"></th>
+                <th class="text-center" style="width: 5%;">#</th>
+                <th style="width: 14%;">المصطلح الإنجليزي</th>
+                <th style="width: 14%;">المقابل العربي</th>
+                <th style="width: 11%;">المجال</th>
+                <th style="width: 18%;">التعريف والشرح</th>
+                <th style="width: 13%;">النص المصدر EN</th>
+                <th style="width: 13%;">النص المصدر AR</th>
+                <th class="text-center" style="width: 8%;">إجراءات المحرر</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for term in approved_terms %}
+            <tr class="approved-row" data-subject="{{ term.subject_field or '' }}">
+                <td class="text-center">
+                    <input type="checkbox" class="approved-checkbox" value="{{ term.id }}">
+                </td>
+                <td class="text-center gold-text fw-bold">{{ loop.index }}</td>
+                <td class="approved-english gold-text fw-bold" dir="ltr" style="text-align: left;">{{ term.en }}</td>
+                <td class="approved-arabic fw-bold">{{ term.ar or '-' }}</td>
+                <td><span class="badge bg-secondary">{{ term.subject_field or '-' }}</span></td>
+                <td class="small text-gray approved-definition">{{ term.definition or '-' }}</td>
+                <td class="small text-muted" dir="ltr" style="text-align: left;">{{ term.source_text_en or '-' }}</td>
+                <td class="small text-muted" dir="rtl">{{ term.source_text_ar or '-' }}</td>
+                <td class="text-center">
+                    <div class="d-flex flex-column gap-1">
+                        <button type="button"
+                                class="btn btn-sm btn-outline-warning w-100 open-edit-modal-btn"
+                                data-id="{{ term.id }}"
+                                data-en="{{ term.en }}"
+                                data-ar="{{ term.ar or '' }}"
+                                data-subject="{{ term.subject_field or '' }}"
+                                data-definition="{{ term.definition or '' }}"
+                                data-src-en="{{ term.source_text_en or '' }}"
+                                data-src-ar="{{ term.source_text_ar or '' }}">
+                            ✏️ تعديل
+                        </button>
+                        <form method="POST" action="{{ url_for('editor_delete_term', term_id=term.id) }}" onsubmit="return confirm('حذف هذا المصطلح من القاموس المحفوظ؟');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-sm btn-outline-danger w-100">🗑️ حذف</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="9" class="text-center py-5 text-gray">القاموس المحفوظ فارغ حالياً.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- نافذة منبثقة (Modal) لتعديل المصطلح دون تشويه عرض الجدول -->
+<div class="modal fade" id="editTermModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title gold-text fw-bold">✏️ تعديل مصطلح في القاموس المحفوظ</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" id="editTermModalForm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-bold">المصطلح الإنجليزي (EN)</label>
+                            <input type="text" class="form-control" name="en" id="modalEn" dir="ltr" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold">المقابل العربي (AR)</label>
+                            <input type="text" class="form-control" name="ar" id="modalAr" dir="rtl">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold">المجال القانوني</label>
+                            <input type="text" class="form-control" name="subject_field" id="modalSubject">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold">التعريف والشرح القانوني</label>
+                            <textarea class="form-control" name="definition" id="modalDefinition" rows="2"></textarea>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">النص المصدر EN</label>
+                            <textarea class="form-control form-control-sm" name="source_text_en" id="modalSrcEn" dir="ltr" rows="3"></textarea>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">النص المصدر AR</label>
+                            <textarea class="form-control form-control-sm" name="source_text_ar" id="modalSrcAr" dir="rtl" rows="3"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-light" data-bs-dismiss="modal">إلغاء</button>
+                    <button type="submit" class="btn btn-custom px-4">💾 حفظ التعديلات</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const selectAll = document.getElementById('approvedSelectAll');
+    if (selectAll) {
+        selectAll.addEventListener('change', function () {
+            // تحديد الصفوف الظاهرة فقط لمنع حذف الصفوف المخفية أثناء البحث
+            document.querySelectorAll('#approvedTable .approved-row').forEach(row => {
+                const box = row.querySelector('.approved-checkbox');
+                if (!box) return;
+                if (row.style.display === 'none') {
+                    box.checked = false;
+                } else {
+                    box.checked = selectAll.checked;
+                }
+            });
+        });
+    }
+
+    const bulkForm = document.getElementById('approvedBulkForm');
+    if (bulkForm) {
+        bulkForm.addEventListener('submit', function (e) {
+            bulkForm.querySelectorAll('input[name="approved_term_ids"]').forEach(tag => tag.remove());
+            const checkedBoxes = document.querySelectorAll('#approvedTable .approved-row:not([style*="display: none"]) .approved-checkbox:checked');
+            if (!checkedBoxes.length) {
+                e.preventDefault();
+                alert('يرجى تحديد مصطلح واحد على الأقل من الجدول للحذف.');
+                return;
+            }
+            checkedBoxes.forEach(box => {
+                const hiddenInput = document.createElement('input');
+                hiddenInput.type = 'hidden';
+                hiddenInput.name = 'approved_term_ids';
+                hiddenInput.value = box.value;
+                bulkForm.appendChild(hiddenInput);
+            });
+        });
+    }
+
+    // فتح نافذة تعديل المصطلح
+    const modalEl = document.getElementById('editTermModal');
+    const modalForm = document.getElementById('editTermModalForm');
+    document.querySelectorAll('.open-edit-modal-btn').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const termId = this.getAttribute('data-id');
+            modalForm.action = `/editor/edit/${termId}`;
+            document.getElementById('modalEn').value = this.getAttribute('data-en') || '';
+            document.getElementById('modalAr').value = this.getAttribute('data-ar') || '';
+            document.getElementById('modalSubject').value = this.getAttribute('data-subject') || '';
+            document.getElementById('modalDefinition').value = this.getAttribute('data-definition') || '';
+            document.getElementById('modalSrcEn').value = this.getAttribute('data-src-en') || '';
+            document.getElementById('modalSrcAr').value = this.getAttribute('data-src-ar') || '';
+            if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+        });
+    });
+});
+</script>
+{% endblock %}

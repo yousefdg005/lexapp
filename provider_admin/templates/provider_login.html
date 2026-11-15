@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LexTerm Provider Admin — بوابة إدارة المزود</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/logo_icon.png') }}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="d-flex flex-column min-vh-100 justify-content-center align-items-center py-5">
+    <div class="container" style="max-width: 480px;">
+        <div class="text-center mb-4">
+            <img src="{{ url_for('static', filename='img/logo.jpg') }}" alt="LexTerm" class="brand-logo mb-2" style="height: 68px; width: 68px;">
+            <h2 class="fw-bold mb-1">
+                <span class="lex">Lex</span><span class="gold-text">Term</span>
+                <span class="badge bg-warning text-dark fs-6 ms-1">Provider Control</span>
+            </h2>
+            <p class="small text-muted">لوحة التحكم الحصرية لمزود الخدمة — إدارة الوكالات والتحديثات</p>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="card shadow-lg border-warning" style="border-width: 1.5px !important;">
+            <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold gold-text">🔐 تسجيل دخول مزود الخدمة</span>
+                {% if master_configured %}
+                    <span class="badge bg-success">🟢 Master DB متصل</span>
+                {% else %}
+                    <span class="badge bg-warning text-dark">🟡 إعداد أولي</span>
+                {% endif %}
+            </div>
+            <div class="card-body p-4">
+                {% if not master_configured %}
+                <div class="alert alert-info small mb-4">
+                    <div class="fw-bold mb-1">👋 التشغيل الأول لوحدة المزود</div>
+                    استخدم بيانات الدخول المؤقتة أدناه ثم الصق رابط قاعدة بيانات المزود الرئيسية (Neon) بعد الدخول مباشرة:
+                    <div class="mt-2 p-2 rounded bg-black bg-opacity-25 border border-secondary" dir="ltr">
+                        <div><strong>Username:</strong> <code>provider_admin</code></div>
+                        <div><strong>Password:</strong> <code>Provider@2026</code></div>
+                    </div>
+                </div>
+                {% endif %}
+
+                <form method="POST" action="{{ url_for('provider_login') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small">اسم مستخدم المزود</label>
+                        <input type="text" name="username" class="form-control" placeholder="{{ default_user }}" required autofocus>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label fw-bold small">كلمة المرور</label>
+                        <input type="password" name="password" class="form-control" placeholder="••••••••" required>
+                    </div>
+                    <button type="submit" class="btn btn-gold w-100 fw-bold py-2">دخول إلى مركز إدارة المزود</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
